@@ -728,6 +728,8 @@ class ImportPipelineTests(TestCase):
         self.assertEqual(rod2.attributes["axes"]["rod_type"], "Spin")
         self.assertEqual(rod.stock, 0)  # 'N'
         self.assertFalse(rod.is_available)
+        self.assertEqual(rod.category_raw, "Uncategorized > Spinning rods")
+        self.assertEqual(lure.category_raw, "Uncategorized > Hard lures")
 
         reel = Offer.objects.get(external_id="VQC5000XGC")
         self.assertEqual(
@@ -1611,3 +1613,30 @@ class RetailTextTests(TestCase):
         self.assertIn("Plūdrumo liemenė", product_retail_description(self.product.id, "lt"))
         Offer.objects.filter(external_id="J2").update(is_published=False)
         self.assertEqual(product_retail_description(self.product.id, "lt"), "")
+
+
+class ShimanoInferGroupTests(TestCase):
+    def test_uncategorized_names_to_groups(self):
+        from apps.suppliers.adapters.shimano import _infer_group
+
+        cases = {
+            ("Rod Sienna Spinning Cork 3.00 30-80g 2pc", ""): "Spinning rods",
+            ("Aero Pro Landing Net Handle", "3,20m - 3,50m - 5,00m 3pc"): "Landing net handles and heads",
+            ("CATBTTELD40 Section", "1M"): "Spare parts",
+            ("BMAXBT2Q300XH-TIP2", ""): "Spare parts",
+            ("AERO TIP 2.00oz NG SD", ""): "Feeder tips",
+            ("Nasci FD", "C5000 XG"): "Spinning reels",
+            ("Reel Talica II A 50lb 2-Speed", "Right Hand"): "Sea reels",
+            ("Rod TX-4A Carp Stalker", "2,74m 9'0\" 3.00lb 2pc"): "Carp rods",
+            ("Aero X1A Carp Feeder", "2,74m 9'0\" 50g 2pc+tips"): "Feeder rods",
+            ("Rod Alivio CX Boat Tele", "2,40m 50-150g 4pc"): "Boat rods",
+            ("Rod Biocraft XTC Fly Still Wtr", "10'0\" #7 3pc"): "Fly rods",
+            ("Aero X3A Bolo GT", "7,00m 15g 7pc"): "Float rods",
+            ("Technium Hi Vis Mono", "620m 0.405mm 14.0kg Yellow"): "Mono lines",
+            ("Speedcast Spoon", "8g Yamame"): "Spoons",
+            ("Bantam Facer 85+ SF", "85mm 008 St Sexy Shad"): "Hard lures",
+            ("Luggage Tribal Carp Stalk Mat", ""): "Mats",
+            ("Aero PC Reverse Protector", ""): "",
+        }
+        for (desc1, desc2), group in cases.items():
+            self.assertEqual(_infer_group(desc1, desc2), group, desc1)

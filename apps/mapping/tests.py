@@ -111,3 +111,31 @@ class MapAlbatrosCategoriesTests(TestCase):
         offer.refresh_from_db()
         loose.refresh_from_db()
         self.assertEqual((offer.category, loose.category, loose.is_published), (wobblers, None, False))
+
+
+class MapShimanoCategoriesTests(TestCase):
+    def test_maps_inferred_uncategorized_groups_and_fixes(self):
+        from django.core.management import call_command
+
+        from apps.ingestion.models import Offer
+
+        supplier = Supplier.objects.create(code="shimano", name="Shimano")
+        spin = Category.objects.create(name="Spiningai", slug="spiningai")
+        lures = Category.objects.create(name="Vobleriai", slug="vobleriai")
+        unknown = Category.objects.create(name="Nepriskirta", slug="nepriskirta")
+        rod = Offer.objects.create(
+            supplier=supplier, external_id="R-1", sku="R-1", name="Rod Sienna",
+            category_raw="Uncategorized", sub_category_raw="Spinning rods",
+        )
+        other = Offer.objects.create(
+            supplier=supplier, external_id="U-1", sku="U-1", name="X", category_raw="Uncategorized"
+        )
+        crank = Offer.objects.create(
+            supplier=supplier, external_id="L-1", sku="L-1", name="Lure", category_raw="Crankbait Spinning"
+        )
+        call_command("map_shimano_categories", "--dry-run", stdout=StringIO())
+        self.assertFalse(CategoryMapping.objects.filter(supplier=supplier, category__isnull=False).exists())
+        call_command("map_shimano_categories", stdout=StringIO())
+        for offer in (rod, other, crank):
+            offer.refresh_from_db()
+        self.assertEqual((rod.category, other.category, crank.category), (spin, unknown, lures))
