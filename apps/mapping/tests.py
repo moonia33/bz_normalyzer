@@ -134,6 +134,10 @@ class MapShimanoCategoriesTests(TestCase):
         crank = Offer.objects.create(
             supplier=supplier, external_id="L-1", sku="L-1", name="Lure", category_raw="Crankbait Spinning"
         )
+        hidden = Offer.objects.create(
+            supplier=supplier, external_id="H-1", sku="H-1", name="Hidden", category_raw="Crankbait Spinning",
+            category=lures, images=["https://example.com/h.jpg"], selling_price="10.00", is_published=False,
+        )
         call_command("map_shimano_categories", "--dry-run", stdout=StringIO())
         self.assertFalse(CategoryMapping.objects.filter(supplier=supplier, category__isnull=False).exists())
         call_command("map_shimano_categories", stdout=StringIO())
@@ -142,3 +146,5 @@ class MapShimanoCategoriesTests(TestCase):
         self.assertEqual((rod.category, other.category, crank.category), (spin, unknown, lures))
         self.assertTrue(rod.is_published)
         self.assertFalse(other.is_published)
+        hidden.refresh_from_db()
+        self.assertFalse(hidden.is_published)

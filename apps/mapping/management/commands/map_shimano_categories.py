@@ -209,6 +209,7 @@ class Command(BaseCommand):
                 offer.category = category
                 changed.append("category")
                 remapped += 1
+            # Tik pasikeitus kategorijai – rankinis „Išimti iš API“ nepaliečiamas.
             new_published = bool(
                 not offer.is_discontinued
                 and offer.external_id.strip().upper() not in held
@@ -216,7 +217,7 @@ class Command(BaseCommand):
                 and offer.selling_price is not None
                 and offer.images
             )
-            if offer.is_published != new_published:
+            if changed and offer.is_published != new_published:
                 offer.is_published = new_published
                 changed.append("is_published")
                 published += new_published
