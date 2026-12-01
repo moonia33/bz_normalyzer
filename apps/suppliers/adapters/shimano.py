@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
 
+from apps.catalog.parts import PART_CATEGORY_RX
 from apps.ingestion.dto import NormalizedItem
 from apps.suppliers.adapters.base import AdapterError, BaseAdapter
 from apps.suppliers.adapters.registry import register_adapter
@@ -79,6 +80,127 @@ _SPARE_ITEMGROUPS = {
     "rod sections (excl poles)",
     "diaflash pole sections",
 }
+
+
+# Prekės be tiekėjo grupės (itemgroup '.') -> grupė pagal pavadinimą.
+# Kelias 'Uncategorized > <grupė>' sumapinamas map_shimano_categories;
+# neatpažinta -> 'Uncategorized' (nepriskirta).
+_LENGTH_RX = re.compile(
+    r"\d+[.,]\d+\s*m\b|\b\d+'\s*\d*\"?|\b\d{3}\s*cm\b|\b\d+(?:\+\d+)?\s*pcs?\b|#\d",
+    re.I,
+)
+_CODE_TOKEN_RX = re.compile(r"^(?=.*\d)(?=.*[A-Z])[A-Z0-9/#+-]{7,}$")
+_SPARE_NAME_RX = re.compile(r"\bsection\b|\bsec\.?\s*\d|\bspare\b|\bspool\b|top kit", re.I)
+_SPARE_CODE_TAIL_RX = re.compile(r"\btip\b|-tip|-[a-z]?\d+$", re.I)
+_REEL_SIZE_RX = re.compile(r"\b[CD]?\d{3,5}[A-Z]{0,4}\b")
+_REEL_HINT_RX = re.compile(
+    r"\b(?:S?XG|HG|PG|MHG)\b|\b(?:left|right) hand\b|\bF[ADEFJKC]\b", re.I
+)
+_GROUP_RULES: list[tuple[str, re.Pattern]] = [
+    (
+        "Landing net handles and heads",
+        re.compile(r"landing\s*(?:net\s*)?(?:nh|handle|ha\b)|net handle|landing net.*\bpan\b", re.I),
+    ),
+    ("Landing nets", re.compile(r"landing net|rubber net", re.I)),
+    ("Keepnets", re.compile(r"keepnet", re.I)),
+    ("Mats", re.compile(r"^luggage\b.*\bmat\b|\bstalk mat\b|\bunhooking mat\b", re.I)),
+    ("Luggage", re.compile(r"^luggage\b|\bbag\b|holdall|\bsleeve\b|\bcase\b|wallet", re.I)),
+    ("Fluorocarbon lines", re.compile(r"fluoro", re.I)),
+    ("Braided lines", re.compile(r"braid|power ?pro|kairiki", re.I)),
+    ("Mono lines", re.compile(r"\bmono\b|monofil|\b\d+\s*m\s+\d[.,]\d+\s*mm\b", re.I)),
+    ("Sunglasses", re.compile(r"eyewear|sunglass", re.I)),
+    ("Clothing", re.compile(r"t-shirt|jacket|hoodie|\bcap\b|\bhat\b|beanie|trousers|glove|\bsocks?\b", re.I)),
+]
+_LURE_RX = re.compile(
+    r"^lure\b|spoon|bantam|ledge runner|ocea stinger|\b\d{2,3}\s*mm\b", re.I
+)
+_LURE_RULES: list[tuple[str, re.Pattern]] = [
+    ("Spoons", re.compile(r"spoon", re.I)),
+    ("Squid jigs", re.compile(r"\begi\b|sephia|squid", re.I)),
+    ("Metal jigs", re.compile(r"\bjig\b|-jig|butterfly|stinger|baku|metal shot", re.I)),
+]
+_REEL_RULES: list[tuple[str, re.Pattern]] = [
+    ("Sea reels", re.compile(r"talica|tyrnos|2-speed|lever drag|electric|\bplays\b", re.I)),
+    ("Carp reels", re.compile(r"baitrunner|big pit|\bxtd\b|\bxsd\b|\bxsc\b", re.I)),
+]
+_ROD_RX = re.compile(
+    r"^rod\b|spinning|\bspin\b|casting|\bcast\b|\bboat\b|feeder|waggler|\bmatch\b|bolo|"
+    r"\bpole\b|surf|carp|spod|marker|trolling|jigging|\bfly\b|quiver|\btele\b|stalker|"
+    r"specialist|pilk|vertical|sea ?bass|trout|eging|stand ?-?up|barbel|mod-fast|\bfast\b|"
+    r"\b(?:gls|imx(?:-pro)?|nrx\+?|gcx|cnq|e6x|glx)\b|intensity|\btx-|perch|pike|zander|"
+    r"\b[SB]?\d{2,3}(?:S?UL|L|ML|M|MH|H|XH)\b",
+    re.I,
+)
+_ROD_RULES: list[tuple[str, re.Pattern]] = [
+    ("Fly rods", re.compile(r"\bfly\b|#\d|\b\d{3,5}-\d\b", re.I)),
+    ("Float rods", re.compile(r"\bpole\b|bolo|waggler|\bmatch\b|\bfloat\b|margin", re.I)),
+    ("Catfish rods", re.compile(r"catfish", re.I)),
+    (
+        "Boat rods",
+        re.compile(
+            r"\bboat\b|trolling|stand ?-?up|deep drop|\bpilk|slow jig|\bjig(?:ging)? cast|"
+            r"\btype (?:j|slj|jig)|game type|tataki|spiral",
+            re.I,
+        ),
+    ),
+    ("Feeder rods", re.compile(r"feeder|quiver|bait up|picker", re.I)),
+    (
+        "Carp rods",
+        re.compile(r"carp|spod|marker|stalker|specialist|barbel|\btx-|intensity|\d+\+?\s*lb", re.I),
+    ),
+    ("Surf rods", re.compile(r"surf|sargo|low rider", re.I)),
+]
+
+
+def _is_spare_item(item: dict[str, Any]) -> bool:
+    itemgroup = item["itemgroup"]
+    return (
+        itemgroup.lower() in _SPARE_ITEMGROUPS
+        or bool(PART_CATEGORY_RX.search(itemgroup))
+        or item.get("inferred_group") == "Spare parts"
+    )
+
+def _infer_group(desc1: str, desc2: str) -> str:
+    """'Rod Sienna Spinning Cork 3.00 30-80g' -> 'Spinning rods';
+    'CATBTTELD40 Section 1M' -> 'Spare parts'; neatpažinta -> ''."""
+    text = f"{desc1} {desc2}".strip()
+    first = text.split()[0] if text else ""
+    if _SPARE_NAME_RX.search(text) or (
+        _CODE_TOKEN_RX.match(first) and _SPARE_CODE_TAIL_RX.search(text)
+    ):
+        return "Spare parts"
+    if re.match(r"aero (?:x\s*)?tip\b", text, re.I) or (
+        re.search(r"\btip\b", text, re.I) and re.search(r"\d(?:[.,]\d+)?\s*oz\b", text, re.I)
+    ):
+        return "Feeder tips"
+    for group, rx in _GROUP_RULES:
+        if rx.search(text):
+            return group
+    rod_like = bool(_LENGTH_RX.search(text))
+    if _LURE_RX.search(text) and not rod_like:
+        for group, rx in _LURE_RULES:
+            if rx.search(text):
+                return group
+        return "Hard lures"
+    if (
+        re.match(r"^(?:reel|kołowrotek)\b", text, re.I)
+        or (
+            _REEL_SIZE_RX.search(text)
+            and _REEL_HINT_RX.search(text)
+            and not rod_like
+            and not _ROD_RX.search(text)
+        )
+    ):
+        for group, rx in _REEL_RULES:
+            if rx.search(text):
+                return group
+        return "Spinning reels"
+    if rod_like or _ROD_RX.search(text):
+        for group, rx in _ROD_RULES:
+            if rx.search(text):
+                return group
+        return "Spinning rods"
+    return ""
 
 
 def _parse_desc2(desc2: str, code: str = "") -> tuple[dict[str, str], str]:
@@ -238,6 +360,9 @@ class ShimanoAdapter(BaseAdapter):
                     "cnv": cells[10],
                     "stock_flag": cells[11],
                     "itemgroup": itemgroup,
+                    "inferred_group": (
+                        _infer_group(desc1, desc2) if itemgroup == "." else ""
+                    ),
                     "brand": brand,
                     "picture": picture,
                     "raw": cells,
@@ -278,14 +403,13 @@ class ShimanoAdapter(BaseAdapter):
         groups = [m for m in stem_groups.values() if len(m) > 1]
         groups += [m for m in desc_groups.values() if len(m) > 1]
         for members in groups:
+            for m in members:
+                m["product_group"] = ""
+            members = [m for m in members if not _is_spare_item(m)]
             has_axes = any(m["axes"] for m in members)
-            is_spare = (
-                members[0]["itemgroup"].lower() in _SPARE_ITEMGROUPS
-                or not has_axes
-            )
             group_code = (
                 _group_code([m["code"] for m in members])
-                if has_axes and not is_spare
+                if has_axes and len(members) > 1
                 else ""
             )
             if group_code:
@@ -331,6 +455,11 @@ class ShimanoAdapter(BaseAdapter):
         stock = in_stock_qty if stock_flag == "Y" else 0
         cnv = self._to_int(row.get("cnv"))
         itemgroup = self._text(row.get("itemgroup"))
+        if itemgroup == ".":
+            inferred = self._text(row.get("inferred_group"))
+            category_path = f"Uncategorized > {inferred}" if inferred else "Uncategorized"
+        else:
+            category_path = itemgroup
         axes = {k: v for k, v in (row.get("axes") or {}).items() if v}
         extra = {
             "identifiers": {
@@ -353,7 +482,7 @@ class ShimanoAdapter(BaseAdapter):
             name=name,
             ean=self._text(row.get("ean")),
             brand_name=brand,
-            category_path=itemgroup if itemgroup != "." else "Uncategorized",
+            category_path=category_path,
             description=name,
             attributes={"axes": axes} if axes else {},
             images=images,

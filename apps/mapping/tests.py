@@ -111,3 +111,40 @@ class MapAlbatrosCategoriesTests(TestCase):
         offer.refresh_from_db()
         loose.refresh_from_db()
         self.assertEqual((offer.category, loose.category, loose.is_published), (wobblers, None, False))
+
+
+class MapShimanoCategoriesTests(TestCase):
+    def test_maps_inferred_uncategorized_groups_and_fixes(self):
+        from django.core.management import call_command
+
+        from apps.ingestion.models import Offer
+
+        supplier = Supplier.objects.create(code="shimano", name="Shimano")
+        spin = Category.objects.create(name="Spiningai", slug="spiningai")
+        lures = Category.objects.create(name="Vobleriai", slug="vobleriai")
+        unknown = Category.objects.create(name="Nepriskirta", slug="nepriskirta")
+        rod = Offer.objects.create(
+            supplier=supplier, external_id="R-1", sku="R-1", name="Rod Sienna",
+            category_raw="Uncategorized", sub_category_raw="Spinning rods",
+            images=["https://example.com/r.jpg"], selling_price="10.00", is_published=False,
+        )
+        other = Offer.objects.create(
+            supplier=supplier, external_id="U-1", sku="U-1", name="X", category_raw="Uncategorized"
+        )
+        crank = Offer.objects.create(
+            supplier=supplier, external_id="L-1", sku="L-1", name="Lure", category_raw="Crankbait Spinning"
+        )
+        hidden = Offer.objects.create(
+            supplier=supplier, external_id="H-1", sku="H-1", name="Hidden", category_raw="Crankbait Spinning",
+            category=lures, images=["https://example.com/h.jpg"], selling_price="10.00", is_published=False,
+        )
+        call_command("map_shimano_categories", "--dry-run", stdout=StringIO())
+        self.assertFalse(CategoryMapping.objects.filter(supplier=supplier, category__isnull=False).exists())
+        call_command("map_shimano_categories", stdout=StringIO())
+        for offer in (rod, other, crank):
+            offer.refresh_from_db()
+        self.assertEqual((rod.category, other.category, crank.category), (spin, unknown, lures))
+        self.assertTrue(rod.is_published)
+        self.assertFalse(other.is_published)
+        hidden.refresh_from_db()
+        self.assertFalse(hidden.is_published)

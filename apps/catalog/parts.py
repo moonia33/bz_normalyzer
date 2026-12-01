@@ -11,7 +11,8 @@ Fox tokios kategorijos neturi – dalys randamos pagal pavadinimą
 import re
 
 PART_CATEGORY_RX = re.compile(
-    r"reel.?parts?|spools?|rod.?sections?|spares?\b|spare.?parts?|topkit.?spares?",
+    r"reel.?parts?|spools?|rod.?sections?|pole.?sections?|generic.?pole.?kits?|telescopic.?kits?|"
+    r"spares?\b|spare.?parts?|topkit.?spares?",
     re.I,
 )
 PART_NAME_RX = re.compile(

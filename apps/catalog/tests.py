@@ -371,6 +371,10 @@ class IsPartTests(TestCase):
     def test_spares_categories(self):
         for cat in (
             "Rod Sections (excl poles)",
+            "Aspire Pole Sections",
+            "Generic Pole kits",
+            "Generic Telescopic kits",
+            "Uncategorized > Spare parts",
             "Leaders & spares",
             "Aventus Pole Topkit/Spares",
             "Carp Porter Spare Parts",
