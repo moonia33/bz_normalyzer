@@ -195,19 +195,42 @@ class Command(BaseCommand):
                 updated += not was_created
         self.stdout.write(f"CategoryMapping: {created} sukurta, {updated} atnaujinta.")
 
-        remapped = products_updated = 0
+        held = {
+            str(code).strip().upper()
+            for feed in supplier.feeds.all()
+            for code in (feed.config or {}).get("unpublish_codes") or []
+        }
+        remapped = published = unpublished = products_updated = 0
         offers = Offer.objects.filter(supplier=supplier).select_related("product").iterator(chunk_size=500)
         for offer in offers:
             category = map_category(supplier, offer.category_raw, offer.sub_category_raw)
+            changed: list[str] = []
             if offer.category_id != (category.id if category else None):
                 offer.category = category
-                offer.save(update_fields=["category", "updated_at"])
+                changed.append("category")
                 remapped += 1
+            new_published = bool(
+                not offer.is_discontinued
+                and offer.external_id.strip().upper() not in held
+                and offer.category_id
+                and offer.selling_price is not None
+                and offer.images
+            )
+            if offer.is_published != new_published:
+                offer.is_published = new_published
+                changed.append("is_published")
+                published += new_published
+                unpublished += not new_published
+            if changed:
+                offer.save(update_fields=[*changed, "updated_at"])
             product = offer.product
             if product is not None and offer.category_id and product.category_id != offer.category_id:
                 product.category_id = offer.category_id
                 product.save(update_fields=["category", "updated_at"])
                 products_updated += 1
         self.stdout.write(
-            self.style.SUCCESS(f"Offers remapped: {remapped}; products category set: {products_updated}.")
+            self.style.SUCCESS(
+                f"Offers remapped: {remapped}; is_published +{published}/-{unpublished}; "
+                f"products category set: {products_updated}."
+            )
         )

@@ -126,6 +126,7 @@ class MapShimanoCategoriesTests(TestCase):
         rod = Offer.objects.create(
             supplier=supplier, external_id="R-1", sku="R-1", name="Rod Sienna",
             category_raw="Uncategorized", sub_category_raw="Spinning rods",
+            images=["https://example.com/r.jpg"], selling_price="10.00", is_published=False,
         )
         other = Offer.objects.create(
             supplier=supplier, external_id="U-1", sku="U-1", name="X", category_raw="Uncategorized"
@@ -139,3 +140,5 @@ class MapShimanoCategoriesTests(TestCase):
         for offer in (rod, other, crank):
             offer.refresh_from_db()
         self.assertEqual((rod.category, other.category, crank.category), (spin, unknown, lures))
+        self.assertTrue(rod.is_published)
+        self.assertFalse(other.is_published)
