@@ -1640,3 +1640,27 @@ class ShimanoInferGroupTests(TestCase):
         }
         for (desc1, desc2), group in cases.items():
             self.assertEqual(_infer_group(desc1, desc2), group, desc1)
+
+
+
+class ShimanoSpareGroupingTests(TestCase):
+    def test_spare_rows_do_not_join_variant_group(self):
+        from apps.suppliers.adapters.shimano import ShimanoAdapter
+
+        def row(code, desc1, desc2, itemgroup):
+            return ";".join(
+                ["1", code, code, "", desc1, desc2, "2", "10.00", "20.00", "20.00",
+                 "001", "Y", itemgroup, "Shimano", "", "001", "Y", ""]
+            )
+
+        rows = [
+            "header",
+            row("ALVBXSP270", "Rod Alivio BX Spin", "2,70m 10-30g 2pc", "."),
+            row("ALVBXSP300", "Rod Alivio BX Spin", "3,00m 10-30g 2pc", "."),
+            row("ALVBXSP301", "ALVBXSP300 Section", "1", "Beastmaster Pole Sections"),
+        ]
+        adapter = ShimanoAdapter.__new__(ShimanoAdapter)
+        items = {i["code"]: i for i in adapter.parse("\r\n".join(rows).encode())}
+        self.assertTrue(items["ALVBXSP270"]["product_group"])
+        self.assertEqual(items["ALVBXSP270"]["product_group"], items["ALVBXSP300"]["product_group"])
+        self.assertEqual(items["ALVBXSP301"]["product_group"], "")

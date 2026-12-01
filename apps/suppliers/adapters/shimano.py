@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
 
+from apps.catalog.parts import PART_CATEGORY_RX
 from apps.ingestion.dto import NormalizedItem
 from apps.suppliers.adapters.base import AdapterError, BaseAdapter
 from apps.suppliers.adapters.registry import register_adapter
@@ -150,6 +151,14 @@ _ROD_RULES: list[tuple[str, re.Pattern]] = [
     ("Surf rods", re.compile(r"surf|sargo|low rider", re.I)),
 ]
 
+
+def _is_spare_item(item: dict[str, Any]) -> bool:
+    itemgroup = item["itemgroup"]
+    return (
+        itemgroup.lower() in _SPARE_ITEMGROUPS
+        or bool(PART_CATEGORY_RX.search(itemgroup))
+        or item.get("inferred_group") == "Spare parts"
+    )
 
 def _infer_group(desc1: str, desc2: str) -> str:
     """'Rod Sienna Spinning Cork 3.00 30-80g' -> 'Spinning rods';
@@ -394,15 +403,13 @@ class ShimanoAdapter(BaseAdapter):
         groups = [m for m in stem_groups.values() if len(m) > 1]
         groups += [m for m in desc_groups.values() if len(m) > 1]
         for members in groups:
+            for m in members:
+                m["product_group"] = ""
+            members = [m for m in members if not _is_spare_item(m)]
             has_axes = any(m["axes"] for m in members)
-            is_spare = (
-                members[0]["itemgroup"].lower() in _SPARE_ITEMGROUPS
-                or members[0].get("inferred_group") == "Spare parts"
-                or not has_axes
-            )
             group_code = (
                 _group_code([m["code"] for m in members])
-                if has_axes and not is_spare
+                if has_axes and len(members) > 1
                 else ""
             )
             if group_code:
