@@ -10,13 +10,14 @@ from apps.catalog_export.models import ExportRun
 from apps.catalog_export.services import (
     ShopClient,
     _offer_context,
+    _shared_name,
     build_catalog_payload,
     build_stock_payload,
     payload_sha256,
     run_export,
 )
 from apps.corecfg.models import Language
-from apps.ingestion.models import Offer
+from apps.ingestion.models import Offer, OfferText
 from apps.suppliers.models import Supplier
 
 
@@ -80,6 +81,7 @@ class ExportPayloadTests(TestCase):
         self.product.save()
         text = self.product.texts.get()
         text.base_name = "Wariant  Bazowy"
+        text.source_offer = self.offer
         text.save()
         Offer.objects.create(
             supplier=self.supplier,
@@ -98,6 +100,86 @@ class ExportPayloadTests(TestCase):
         self.assertEqual(item["translations"]["en"]["name"], "Variant")
         self.assertEqual(item["translations"]["pl"]["name"], "Wariant Bazowy")
         self.assertEqual(item["translations"]["lt"]["name"], "Variant")
+
+    def test_multi_variant_product_text_keeps_shared_params(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        text = self.product.texts.get()
+        text.name = "Wariant, zielony"
+        text.base_name = "Wariant"
+        text.save()
+        Offer.objects.create(
+            supplier=self.supplier,
+            external_id="AAA-2",
+            sku="AAA-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant, zielony")
+        text.name = ""
+        text.save()
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant")
+
+    def test_shared_name_keeps_params_common_to_all_variants(self):
+        self.assertEqual(
+            _shared_name(
+                [
+                    "Pintas valas PowerPro PP, 135 m / 0,06 mm / 3 kg (6,5 lb), baltas",
+                    "Pintas valas PowerPro PP, 135 m / 0,06 mm, 3 kg (6,5 lb), samanų žalias",
+                ]
+            ),
+            "Pintas valas PowerPro PP, 135 m / 0,06 mm / 3 kg (6,5 lb)",
+        )
+        self.assertEqual(
+            _shared_name(["Bridkelnės Shimano, 40 dydis", "Bridkelnės Shimano, 47 dydis"]),
+            "Bridkelnės Shimano",
+        )
+        self.assertEqual(
+            _shared_name(["Masalas X, 12 mm / 20 g, mango", "Masalas X, 12 mm / 20 g"]),
+            "Masalas X, 12 mm / 20 g",
+        )
+        self.assertEqual(_shared_name(["Ritė Guru 5000", "Ritė Guru 6000"]), "")
+        self.assertEqual(
+            _shared_name(
+                ["Marškinėliai Fox T, juodi, M dydis", "Marškinėliai Fox, juodi, L dydis"],
+                head="Marškinėliai Fox T",
+            ),
+            "Marškinėliai Fox T, juodi",
+        )
+        self.assertEqual(_shared_name(["Boilis BreaX HotHELL"]), "")
+
+    def test_multi_variant_name_from_variant_texts(self):
+        text = self.product.texts.get()
+        text.name = "Wariant, 12 mm, zielony"
+        text.base_name = "Wariant"
+        text.source_offer = self.offer
+        text.save()
+        second = Offer.objects.create(
+            supplier=self.supplier,
+            external_id="AAA-2",
+            sku="AAA-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        pl = Language.objects.get(code="pl")
+        OfferText.objects.create(offer=self.offer, language=pl, name="Wariant, 12 mm, zielony")
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant")
+        OfferText.objects.create(offer=second, language=pl, name="Wariant, 12 mm, czerwony")
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant, 12 mm")
 
     def test_supplier_export_uses_all_product_variants_for_name(self):
         self.product.base_name = "Variant"
