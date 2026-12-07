@@ -75,6 +75,101 @@ class ExportPayloadTests(TestCase):
             attributes={"specs": {"Color": "Black/Grey"}},
         )
 
+    def test_multi_variant_product_name_has_no_variant_params(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        text = self.product.texts.get()
+        text.base_name = "Wariant  Bazowy"
+        text.save()
+        Offer.objects.create(
+            supplier=self.supplier,
+            external_id="AAA-2",
+            sku="AAA-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(len(item["variants"]), 2)
+        self.assertEqual(item["translations"]["en"]["name"], "Variant")
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant Bazowy")
+        self.assertEqual(item["translations"]["lt"]["name"], "Variant")
+
+    def test_supplier_export_uses_all_product_variants_for_name(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        other = Supplier.objects.create(
+            code="moss",
+            name="MOSS",
+            vat_rate=Decimal("0.21"),
+            selling_price_includes_vat=True,
+        )
+        Offer.objects.create(
+            supplier=other,
+            external_id="BBB-2",
+            sku="BBB-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        item = build_catalog_payload(supplier_code="fox")["items"][0]
+        self.assertEqual(len(item["variants"]), 1)
+        self.assertEqual(item["translations"]["en"]["name"], "Variant")
+
+    def test_same_variant_from_two_suppliers_keeps_full_name(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        other = Supplier.objects.create(
+            code="moss",
+            name="MOSS",
+            vat_rate=Decimal("0.21"),
+            selling_price_includes_vat=True,
+        )
+        Offer.objects.create(
+            supplier=other,
+            external_id="AAA-1-M",
+            sku="AAA-1-M",
+            name="Variant One",
+            ean="1111111111111",
+            product=self.product,
+            stock=2,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Medium",
+            attributes={"specs": {"Color": "Black/Grey"}},
+        )
+        for supplier_code in (None, "fox"):
+            item = build_catalog_payload(supplier_code=supplier_code)["items"][0]
+            self.assertEqual(len(item["variants"]), 1)
+            self.assertEqual(item["translations"]["en"]["name"], "Variant One")
+
+    def test_unmapped_suppress_skips_reports(self):
+        from apps.catalog.unmapped import collect, report, suppress
+
+        with collect() as bucket:
+            report("fox", "a")
+            with suppress():
+                report("fox", "b")
+            report("fox", "c")
+            codes = {k[1] for k in bucket}
+            bucket.clear()
+        self.assertEqual(codes, {"a", "c"})
+
+    def test_single_variant_product_keeps_full_name(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["en"]["name"], "Variant One")
+
     def test_long_product_group_code_fits_shop(self):
         from apps.catalog_export.services import _group_code
 

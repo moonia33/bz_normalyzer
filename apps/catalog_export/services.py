@@ -47,13 +47,22 @@ def _warehouse_code(supplier: Supplier) -> str:
     return supplier.export_warehouse_code or supplier.code
 
 
-def _translation_block(product: Product, base_lang: str) -> dict:
+def _product_name(name: str, base_name: str, has_variants: bool) -> str:
+    """Prekė su keliais variantais – vardas be varianto parametrų (base_name)."""
+    if has_variants and base_name.strip():
+        return " ".join(base_name.split())
+    return name
+
+
+def _translation_block(
+    product: Product, base_lang: str, has_variants: bool = False
+) -> dict:
     """translations{lang: {name, slug, description}} pagal format_version 1."""
     texts: dict[str, dict] = {}
     for text in product.texts.select_related("language"):
         code = text.language.code
         texts[code] = {
-            "name": text.name,
+            "name": _product_name(text.name, text.base_name, has_variants),
             "slug": text.slug or slugify(text.name)[:220],
             "description": text.description,
             "seo_title": text.seo_title,
@@ -61,7 +70,7 @@ def _translation_block(product: Product, base_lang: str) -> dict:
             "seo_keywords": text.seo_keywords,
         }
     base = {
-        "name": product.name,
+        "name": _product_name(product.name, product.base_name, has_variants),
         "slug": slugify(product.name)[:220],
         "description": product.description,
         "seo_title": product.seo_title,
@@ -95,6 +104,7 @@ from apps.catalog.profiles import (
     split_composite,
 )
 from apps.catalog.unmapped import collect, report
+from apps.catalog.unmapped import suppress as suppress_unmapped
 from apps.catalog.values import parse_value
 
 
@@ -1247,6 +1257,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 ]
                 # visų tiekėjų offer'iai – vieno tiekėjo eksportas neturi nuimti kito badge'ų
                 badges = _item_badges(offers)
+                all_offers = offers
                 if supplier_code:
                     offers = [o for o in offers if o.supplier.code == supplier_code]
                 if not offers:
@@ -1255,6 +1266,11 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 variants, demoted_axes, option_labels, option_value_meta = (
                     _build_variants(offers)
                 )
+                # vardas pagal visus prekės variantus (sujungtus), ne tik tiekėjo
+                has_variants = len(variants) > 1
+                if len(all_offers) > len(offers):
+                    with suppress_unmapped():
+                        has_variants = len(_build_variants(all_offers)[0]) > 1
                 supplier = offers[0].supplier.code if offers[0].supplier_id else ""
                 context = _product_context(product, offers)
                 weight_g = None
@@ -1281,7 +1297,9 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                         "height_cm": _to_int_cm(product.shipping_height_cm),
                         "width_cm": _to_int_cm(product.shipping_width_cm),
                         "length_cm": _to_int_cm(product.shipping_depth_cm),
-                        "translations": _translation_block(product, base_code),
+                        "translations": _translation_block(
+                            product, base_code, has_variants=has_variants
+                        ),
                         "features": _features(
                             product, demoted_axes, context=context, supplier=supplier
                         ),

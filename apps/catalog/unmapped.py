@@ -30,6 +30,17 @@ def collect():
             _flush(bucket)
 
 
+@contextmanager
+def suppress():
+    """Laikinai išjungia kolektorių (pagalbiniai skaičiavimai be audito)."""
+    prev = getattr(_state, "bucket", None)
+    _state.bucket = None
+    try:
+        yield
+    finally:
+        _state.bucket = prev
+
+
 def report(
     supplier: str | None,
     code: str,
