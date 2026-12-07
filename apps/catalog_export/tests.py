@@ -75,6 +75,36 @@ class ExportPayloadTests(TestCase):
             attributes={"specs": {"Color": "Black/Grey"}},
         )
 
+    def test_multi_variant_product_name_has_no_variant_params(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        text = self.product.texts.get()
+        text.base_name = "Wariant  Bazowy"
+        text.save()
+        Offer.objects.create(
+            supplier=self.supplier,
+            external_id="AAA-2",
+            sku="AAA-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(len(item["variants"]), 2)
+        self.assertEqual(item["translations"]["en"]["name"], "Variant")
+        self.assertEqual(item["translations"]["pl"]["name"], "Wariant Bazowy")
+        self.assertEqual(item["translations"]["lt"]["name"], "Variant")
+
+    def test_single_variant_product_keeps_full_name(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(item["translations"]["en"]["name"], "Variant One")
+
     def test_long_product_group_code_fits_shop(self):
         from apps.catalog_export.services import _group_code
 
