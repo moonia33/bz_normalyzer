@@ -47,22 +47,94 @@ def _warehouse_code(supplier: Supplier) -> str:
     return supplier.export_warehouse_code or supplier.code
 
 
-def _product_name(name: str, base_name: str, has_variants: bool) -> str:
-    """Prekė su keliais variantais – vardas be varianto parametrų (base_name)."""
-    if has_variants and base_name.strip():
+_NAME_PART_SEP = re.compile(r"(,\s+|\s+/\s+)")
+
+
+def _name_key(part: str) -> str:
+    return " ".join(part.split()).casefold()
+
+
+def _shared_name(names: list[str], head: str = "") -> str:
+    """Visų variantų vardų bendros dalys (tarp ', ' ir ' / '), pirmojo vardo tvarka.
+
+    Varianto parametrai (dydis, spalva) skiriasi tarp variantų ir iškrenta; visiems
+    variantams bendri (skersmuo, skonis) lieka – jie skiria prekę nuo kitų prekių.
+    Jei pirmoji dalis (prekės vardas) išversta nevienodai – vietoj jos `head`.
+    """
+    names = [name for name in names if name.strip()]
+    if len(names) < 2:
+        return ""
+    split = [_NAME_PART_SEP.split(name.strip()) for name in names]
+    common = set.intersection(*({_name_key(p) for p in parts[0::2]} for parts in split))
+    first = split[0]
+    if _name_key(first[0]) in common:
+        result, pending = first[0], ""
+    elif head.strip():
+        result, pending = head.strip(), ","
+    else:
+        return ""
+    result_key = _name_key(result)
+    for sep, part in zip(first[1::2], first[2::2]):
+        pending += sep
+        if _name_key(part) in common and _name_key(part) not in result_key:
+            result += (", " if "," in pending else pending) + part
+            pending = ""
+    return " ".join(result.split())
+
+
+def _product_name(
+    name: str,
+    base_name: str,
+    has_variants: bool,
+    product_level: bool = False,
+    variant_names: list[str] | None = None,
+) -> str:
+    """Prekė su keliais variantais – vardas be varianto parametrų.
+
+    Bendras visų variantų vertimas ('pt:') jau yra be varianto parametrų. Kitu atveju –
+    bendros variantų vardų dalys, o jei jų nėra – `base_name`.
+    """
+    if not has_variants or product_level:
+        return name
+    shared = _shared_name(variant_names or [], head=base_name)
+    if shared:
+        return shared
+    if base_name.strip():
         return " ".join(base_name.split())
     return name
 
 
+def _variant_names(offers: list[Offer]) -> dict[str, list[str]]:
+    """{kalba: [kiekvieno offer'io vardas]} – tik kalbos, kurias turi visi offer'iai."""
+    by_lang: dict[str, list[str]] = {}
+    for offer in offers:
+        for text in offer.texts.all():
+            if text.name.strip():
+                by_lang.setdefault(text.language.code, []).append(text.name)
+    return {lang: names for lang, names in by_lang.items() if len(names) == len(offers)}
+
+
 def _translation_block(
-    product: Product, base_lang: str, has_variants: bool = False
+    product: Product,
+    base_lang: str,
+    has_variants: bool = False,
+    offers: list[Offer] | None = None,
 ) -> dict:
     """translations{lang: {name, slug, description}} pagal format_version 1."""
+    variant_names = _variant_names(offers) if has_variants and offers else {}
+    if has_variants and offers:
+        variant_names.setdefault(base_lang, [offer.name or "" for offer in offers])
     texts: dict[str, dict] = {}
     for text in product.texts.select_related("language"):
         code = text.language.code
         texts[code] = {
-            "name": _product_name(text.name, text.base_name, has_variants),
+            "name": _product_name(
+                text.name,
+                text.base_name,
+                has_variants,
+                product_level=text.source_offer_id is None and bool(text.name.strip()),
+                variant_names=variant_names.get(code),
+            ),
             "slug": text.slug or slugify(text.name)[:220],
             "description": text.description,
             "seo_title": text.seo_title,
@@ -70,7 +142,12 @@ def _translation_block(
             "seo_keywords": text.seo_keywords,
         }
     base = {
-        "name": _product_name(product.name, product.base_name, has_variants),
+        "name": _product_name(
+            product.name,
+            product.base_name,
+            has_variants,
+            variant_names=variant_names.get(base_lang),
+        ),
         "slug": slugify(product.name)[:220],
         "description": product.description,
         "seo_title": product.seo_title,
@@ -1236,7 +1313,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
     products_qs = (
         Product.objects.filter(is_active=True)
         .select_related("brand", "category")
-        .prefetch_related("texts__language", "offers__supplier")
+        .prefetch_related("texts__language", "offers__supplier", "offers__texts__language")
         .filter(offers__is_published=True)
         .distinct()
     )
@@ -1298,7 +1375,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                         "width_cm": _to_int_cm(product.shipping_width_cm),
                         "length_cm": _to_int_cm(product.shipping_depth_cm),
                         "translations": _translation_block(
-                            product, base_code, has_variants=has_variants
+                            product, base_code, has_variants=has_variants, offers=all_offers
                         ),
                         "features": _features(
                             product, demoted_axes, context=context, supplier=supplier
