@@ -1256,8 +1256,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 ]
                 # visų tiekėjų offer'iai – vieno tiekėjo eksportas neturi nuimti kito badge'ų
                 badges = _item_badges(offers)
-                # vardas pagal visus prekės variantus, ne tik eksportuojamo tiekėjo
-                has_variants = len(offers) > 1
+                all_offers = offers
                 if supplier_code:
                     offers = [o for o in offers if o.supplier.code == supplier_code]
                 if not offers:
@@ -1266,6 +1265,10 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 variants, demoted_axes, option_labels, option_value_meta = (
                     _build_variants(offers)
                 )
+                # vardas pagal visus prekės variantus (sujungtus), ne tik tiekėjo
+                has_variants = len(variants) > 1
+                if not has_variants and len(all_offers) > len(offers):
+                    has_variants = len(_build_variants(all_offers)[0]) > 1
                 supplier = offers[0].supplier.code if offers[0].supplier_id else ""
                 context = _product_context(product, offers)
                 weight_g = None
