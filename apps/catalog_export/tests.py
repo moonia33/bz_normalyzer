@@ -99,6 +99,31 @@ class ExportPayloadTests(TestCase):
         self.assertEqual(item["translations"]["pl"]["name"], "Wariant Bazowy")
         self.assertEqual(item["translations"]["lt"]["name"], "Variant")
 
+    def test_supplier_export_uses_all_product_variants_for_name(self):
+        self.product.base_name = "Variant"
+        self.product.save()
+        other = Supplier.objects.create(
+            code="moss",
+            name="MOSS",
+            vat_rate=Decimal("0.21"),
+            selling_price_includes_vat=True,
+        )
+        Offer.objects.create(
+            supplier=other,
+            external_id="BBB-2",
+            sku="BBB-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        item = build_catalog_payload(supplier_code="fox")["items"][0]
+        self.assertEqual(len(item["variants"]), 1)
+        self.assertEqual(item["translations"]["en"]["name"], "Variant")
+
     def test_single_variant_product_keeps_full_name(self):
         self.product.base_name = "Variant"
         self.product.save()

@@ -1256,6 +1256,8 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 ]
                 # visų tiekėjų offer'iai – vieno tiekėjo eksportas neturi nuimti kito badge'ų
                 badges = _item_badges(offers)
+                # vardas pagal visus prekės variantus, ne tik eksportuojamo tiekėjo
+                has_variants = len(offers) > 1
                 if supplier_code:
                     offers = [o for o in offers if o.supplier.code == supplier_code]
                 if not offers:
@@ -1291,7 +1293,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                         "width_cm": _to_int_cm(product.shipping_width_cm),
                         "length_cm": _to_int_cm(product.shipping_depth_cm),
                         "translations": _translation_block(
-                            product, base_code, has_variants=len(variants) > 1
+                            product, base_code, has_variants=has_variants
                         ),
                         "features": _features(
                             product, demoted_axes, context=context, supplier=supplier
