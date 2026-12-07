@@ -1267,7 +1267,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 )
                 # vardas pagal visus prekės variantus (sujungtus), ne tik tiekėjo
                 has_variants = len(variants) > 1
-                if not has_variants and len(all_offers) > len(offers):
+                if len(all_offers) > len(offers):
                     has_variants = len(_build_variants(all_offers)[0]) > 1
                 supplier = offers[0].supplier.code if offers[0].supplier_id else ""
                 context = _product_context(product, offers)
