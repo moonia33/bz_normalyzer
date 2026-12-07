@@ -152,6 +152,18 @@ class ExportPayloadTests(TestCase):
             self.assertEqual(len(item["variants"]), 1)
             self.assertEqual(item["translations"]["en"]["name"], "Variant One")
 
+    def test_unmapped_suppress_skips_reports(self):
+        from apps.catalog.unmapped import collect, report, suppress
+
+        with collect() as bucket:
+            report("fox", "a")
+            with suppress():
+                report("fox", "b")
+            report("fox", "c")
+            codes = {k[1] for k in bucket}
+            bucket.clear()
+        self.assertEqual(codes, {"a", "c"})
+
     def test_single_variant_product_keeps_full_name(self):
         self.product.base_name = "Variant"
         self.product.save()

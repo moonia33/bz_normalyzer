@@ -104,6 +104,7 @@ from apps.catalog.profiles import (
     split_composite,
 )
 from apps.catalog.unmapped import collect, report
+from apps.catalog.unmapped import suppress as suppress_unmapped
 from apps.catalog.values import parse_value
 
 
@@ -1268,7 +1269,8 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 # vardas pagal visus prekės variantus (sujungtus), ne tik tiekėjo
                 has_variants = len(variants) > 1
                 if len(all_offers) > len(offers):
-                    has_variants = len(_build_variants(all_offers)[0]) > 1
+                    with suppress_unmapped():
+                        has_variants = len(_build_variants(all_offers)[0]) > 1
                 supplier = offers[0].supplier.code if offers[0].supplier_id else ""
                 context = _product_context(product, offers)
                 weight_g = None
