@@ -172,6 +172,26 @@ class AlbatrosManufacturerGroupTests(TestCase):
         self.assertEqual(other.name, "DAM OTHER")
         self.assertEqual(other.images, ["https://s/o.jpg"])
 
+    def test_rod_power_in_lb_is_testcurve(self):
+        from apps.suppliers.models import ManufacturerContent
+
+        ManufacturerContent.objects.create(
+            source="prologic", url="https://x/products/combat-classic-rod", language="en",
+            codes=["70001", "70002"],
+            specs={"sections": [{"heading": "", "text": "", "rows": {
+                "70001": {"Rod Power": "3.50 lb", "Rod Length": "13' | 3.90m"},
+                "70002": {"Rod Power": "Heavy"}}}]},
+        )
+        rows = [
+            [None, "70001", "Prologic Combat-Classic 13Ft 3.5lb", 2, None, 1, None, None, None],
+            [None, "70002", "Prologic Combat-Classic 12Ft", 2, None, 1, None, None, None],
+        ]
+        items = {i.external_id: i for i in AlbatrosAdapter(_DbFeed()).iter_items(_xlsx([HEADER, ["Rod"], *rows]))}
+        self.assertEqual(
+            items["70001"].attributes["axes"], {"testcurve": "3.50 lb", "Rod Length": "13' | 3.90m"}
+        )
+        self.assertEqual(items["70002"].attributes["axes"], {"Rod Power": "Heavy"})
+
     def test_ean_shared_by_different_codes_is_dropped(self):
         from apps.suppliers.models import ManufacturerContent
 

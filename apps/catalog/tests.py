@@ -15,6 +15,19 @@ class ResolveCodeTests(TestCase):
         self.assertEqual(resolve_code("flavor", ""), "flavour")
         self.assertEqual(resolve_code("line-test-kg", ""), "line_strength")
         self.assertEqual(resolve_code("section", ""), "sections")
+        self.assertEqual(resolve_code("Rod Length", ""), "rod_length_m")
+        self.assertEqual(resolve_code("Lure Rating", ""), "casting_weight")
+        self.assertEqual(resolve_code("Tackle Weight", ""), "weight")
+        self.assertEqual(resolve_code("Break Strength", ""), "line_strength")
+        self.assertEqual(resolve_code("Bait Scent/Flavor", ""), "flavour")
+        self.assertEqual(resolve_code("Rod Number of Pieces", ""), "sections")
+
+    def test_line_rating_by_context(self):
+        self.assertEqual(resolve_code("Line Rating", "jūriniai meškerykočiai"), "testcurve")
+        self.assertEqual(resolve_code("Line Rating", "braided lines"), "line_strength")
+        self.assertEqual(resolve_code("Line Rating", "karpinis valas"), "line_strength")
+        self.assertEqual(resolve_code("Line Rating", "fly lines"), "line_strength")
+        self.assertIsNone(resolve_code("Line Rating", "luggage"))
 
     def test_context_rules(self):
         self.assertEqual(
@@ -139,6 +152,11 @@ class ParseValueExtendedTests(TestCase):
         self.assertEqual(parse_value("8oz / 224 gr.", "number", "g").num, Decimal("224"))
         self.assertEqual(parse_value("2.70m / 9'", "number", "m").num, Decimal("2.7"))
         self.assertIsNone(parse_value("0,26mm/5kg", "number", "mm").num)
+
+    def test_pipe_dual_unit(self):
+        self.assertEqual(parse_value("13' | 3.90m", "number", "m").num, Decimal("3.9"))
+        self.assertEqual(parse_value("5 3/10 oz | 150 g", "number", "g").num, Decimal("150"))
+        self.assertEqual(parse_value("34 lb | 15.6 kg", "number", "kg").num, Decimal("15.6"))
 
     def test_slash_range(self):
         # '0.8/1.5m' – plikas skaičius + skaičius su vienetu -> intervalas.
