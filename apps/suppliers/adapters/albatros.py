@@ -745,6 +745,9 @@ def apply_manufacturer_content(items: list[NormalizedItem], lookup: dict) -> Non
         section = content.section_for(item.external_id.upper()) or {}
         row = dict((section.get("rows") or {}).get(item.external_id.upper()) or {})
         row.pop("name", None)
+        power = row.get("Rod Power")
+        if power and re.search(r"\d\s*lbs?\b", power, re.IGNORECASE):
+            row["testcurve"] = row.pop("Rod Power")  # '3.50 lb' – testcurve, ne galia
         if row:
             item.attributes = {**(item.attributes or {}), "axes": row}
         ean = (content.specs or {}).get("eans", {}).get(item.external_id.upper())

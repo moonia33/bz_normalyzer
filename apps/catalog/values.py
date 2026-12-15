@@ -293,11 +293,12 @@ def parse_value(
                         Decimal(p) for p in re.findall(r"\d+", ms.group(1))
                     )
                     detected_unit = ""
-        if num is None and "/" in raw:
+        if num is None and ("/" in raw or "|" in raw):
             # Dual-unit '11cm/4.25"', '8oz / 224 gr.', '2.70m / 9'':
             # abi pusės turi turėti vienetą iš TO PATIES vieneto grupės;
             # imame pusę su kanoniniu vienetu, kitaip pirmą konvertuojamą.
-            halves = raw.split("/")
+            # '13' | 3.90m', '5 3/10 oz | 150 g' – '|' skirtukas pirmesnis.
+            halves = raw.split("|") if "|" in raw else raw.split("/")
             if len(halves) == 2:
                 a = _num_unit(halves[0])
                 b = _num_unit(halves[1])
@@ -317,6 +318,12 @@ def parse_value(
                         if picked is not None:
                             num, detected_unit = picked
                             # be '(originalas)' sufikso – orig_display lieka ""
+                elif "|" in raw and (a or b):
+                    # '5 3/10 oz | 150 g' – imperinė pusė neparsinama,
+                    # imame pusę su kanoniniu vienetu (tos pačios grupės).
+                    one = a or b
+                    if canonical_unit and _convert(one[0], one[1], canonical_unit) is not None:
+                        num, detected_unit = one
                 else:
                     # '0.8/1.5m' – plikas skaičius + skaičius su vienetu
                     # -> intervalas tame vienetų. '1/0' (kabliukas) ir

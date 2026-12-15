@@ -152,6 +152,19 @@ CODE_ALIASES: dict[str, str] = {
     "length_imperial": "rod_length_ft",
     "section": "sections",
     "flavor": "flavour",
+    # Albatros gamintojų (DAM/Prologic/Madcat/PENN) lentelių stulpeliai
+    "rod_length": "rod_length_m",
+    "rod_number_of_pieces": "sections",
+    "pcs/sec": "sections",
+    "lure_rating": "casting_weight",
+    "tackle_weight": "weight",
+    "bait_weight": "weight",
+    "bait_length": "lure_size",
+    "bait_size": "size",
+    "break_strength": "line_strength",
+    "advertised_diameter": "line_diameter",
+    "leader_length": "line_length",
+    "bait_scent/flavor": "flavour",
 }
 
 # (code, category_regex, canonical) – regex taikomas lowercase
@@ -164,6 +177,9 @@ CONTEXT_RULES: list[tuple[str, str, str]] = [
     ("length", _LINES_CTX, "line_length"),
     ("diameter", _LINES_CTX, "line_diameter"),
     ("diameter", r"graibšt|graibst|\bnets?\b|podbier|landing", "hoop_diameter"),
+    # 'Line Rating 20 - 30 lb': meškerės klasė (lb) = testcurve, valo – stiprumas.
+    ("line_rating", _RODS_CTX, "testcurve"),
+    ("line_rating", _LINES_CTX, "line_strength"),
 ]
 
 # Kodai, kurių galutinė tapatybė priklauso nuo konteksto.
