@@ -303,6 +303,24 @@ class AlbatrosRetailFallbackTests(TestCase):
         self.assertEqual(item.images, ["https://zuklys.lt/j.jpg"])
 
 
+    def test_stroft_code_image_over_page_without_images(self):
+        from apps.suppliers.models import ManufacturerContent
+
+        ManufacturerContent.objects.create(
+            source="nemus", url="https://nemus.lt/s", language="lt", series="Stroft", codes=["9628Y"]
+        )
+        ManufacturerContent.objects.create(
+            source="stroft-shop", url="https://shop.stroft.de/produkt/color/", language="de",
+            series="STROFT Color", codes=["9628Y", "9628B"],
+            specs={"code_images": {"9628Y": "https://shop.stroft.de/9628Y.jpg", "9628B": "https://shop.stroft.de/9628B.jpg"}},
+        )
+        rows = [[None, "9628Y", "STROFT Color Fluo.Yellow 1000m 0.28mm", 23.14, None, 92, None, None, None]]
+        (item,) = AlbatrosAdapter(_DbFeed()).iter_items(_xlsx([HEADER, ["Mono Line - Valas"], *rows]))
+        self.assertNotIn("product_group", item.extra)
+        self.assertEqual(item.images, ["https://shop.stroft.de/9628Y.jpg"])
+        self.assertEqual(item.extra["main_image_url"], "https://shop.stroft.de/9628Y.jpg")
+        self.assertEqual(item.extra["retail_url"], "https://shop.stroft.de/produkt/color/")
+
 def _nemus(code, name, price="121.00", in_stock=True, url=None, images=None, brand="Jobe"):
     from apps.suppliers.models import ManufacturerContent
 

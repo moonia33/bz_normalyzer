@@ -1,4 +1,4 @@
-"""Gamintojų Shopify parduotuvės (DAM grupė) -> ManufacturerContent.
+"""Gamintojų Shopify parduotuvės (DAM grupė, PENN) -> ManufacturerContent.
 
 `/products.json` grąžina visas prekes su variantais: Shopify prekė = bazinė prekė,
 variant.sku = Albatros/DAM prekės kodas. Svetainėse yra tik dabartinio sezono prekės.
@@ -15,6 +15,7 @@ SITES = {
     "dam": "https://www.dam.de",
     "prologic": "https://www.prologicfishing.com",
     "madcat": "https://www.madcat-fishing.com",
+    "penn": "https://www.pennfishing.eu",
 }
 LANGUAGE = "en"
 SKU_PREFIX = "SVS"

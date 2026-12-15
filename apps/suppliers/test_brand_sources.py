@@ -566,3 +566,60 @@ class NemusTests(TestCase):
         out, _, report = self._crawl({})
         self.assertEqual(out, [])
         self.assertFalse(report["complete"])
+
+
+STROFT_PAGE = (
+    '<html><body><h1>STROFT  Color</h1><form data-product_variations="'
+    "[{&quot;sku&quot;:&quot;9628Y&quot;,&quot;image&quot;:{&quot;full_src&quot;:"
+    "&quot;https://shop.stroft.de/wp-content/uploads/2023/08/9628Y.jpg&quot;}},"
+    "{&quot;sku&quot;:&quot;9628b&quot;,&quot;image&quot;:{&quot;url&quot;:"
+    "&quot;https://shop.stroft.de/9628B.jpg&quot;}},{&quot;sku&quot;:&quot;&quot;}]"
+    '"></form></body></html>'
+)
+
+
+class StroftTests(SimpleTestCase):
+    def test_parse_page_code_images(self):
+        from apps.suppliers.manufacturers import stroft
+
+        parsed = stroft.parse_page(STROFT_PAGE.encode())
+        self.assertEqual(parsed["series"], "STROFT Color")
+        self.assertEqual(parsed["codes"], ["9628B", "9628Y"])
+        self.assertEqual(parsed["images"], [])
+        self.assertEqual(
+            parsed["code_images"]["9628Y"], "https://shop.stroft.de/wp-content/uploads/2023/08/9628Y.jpg"
+        )
+
+    def test_page_without_variations_skipped(self):
+        from apps.suppliers.manufacturers import stroft
+
+        self.assertIsNone(stroft.parse_page(b"<html><h1>Cap</h1></html>"))
+
+    def test_crawl_sitemap_pages(self):
+        from apps.suppliers.manufacturers import stroft
+
+        sitemap = _response(
+            text="<loc>https://shop.stroft.de/shop/</loc><loc>http://10.0.0.1/produkt/x/</loc>"
+            "<loc>https://shop.stroft.de/produkt/color/</loc>"
+        )
+        s = mock.Mock()
+        s.get.side_effect = [sitemap, _response(content=STROFT_PAGE.encode())]
+        gen = stroft.crawl(s=s, sleep=lambda _: None)
+        lang, url, parsed = next(gen)
+        self.assertEqual((lang, url), ("de", "https://shop.stroft.de/produkt/color/"))
+        with self.assertRaises(StopIteration) as stop:
+            next(gen)
+        self.assertTrue(stop.exception.value)
+
+
+class StroftCommandTests(TestCase):
+    def test_code_images_saved(self):
+        from apps.suppliers.manufacturers import stroft
+        from apps.suppliers.models import ManufacturerContent
+
+        parsed = stroft.parse_page(STROFT_PAGE)
+        with mock.patch.object(stroft, "crawl", return_value=iter([("de", "https://s/color/", parsed)])):
+            call_command("scrape_manufacturer", "--source", "stroft-shop", stdout=mock.Mock())
+        content = ManufacturerContent.objects.get(source="stroft-shop")
+        self.assertEqual(content.codes, ["9628B", "9628Y"])
+        self.assertEqual(content.specs["code_images"]["9628B"], "https://shop.stroft.de/9628B.jpg")

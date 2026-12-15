@@ -142,12 +142,12 @@ tokioms prekėms „Naujiena“ reikia BE `BadgeRule` arba rankinio priskyrimo.
 ### Įgyvendinta (`scrape_manufacturer --source <ženklo slug>`)
 
 `source` = prekės ženklo slug (`slugify(brand_name_raw)`: `savage-gear`, `dam`, `prologic`,
-`madcat`, `mepps`), nes `translate_lang` turinio ieško pagal jį ir kodą (pirma EN, tada DE).
+`madcat`, `mepps`, `penn`), nes `translate_lang` turinio ieško pagal jį ir kodą (pirma EN, tada DE).
 Vienas `source` jungia kelis puslapių šaltinius (`apps/suppliers/manufacturers/brands.py`):
 
 | Modulis | Svetainė | Kalba | Kas gaunama |
 |---|---|---|---|
-| `shopify.py` | savagegear.com, dam.de, prologicfishing.com, madcat-fishing.com (`/products.json`) | en | prekė = bazinė prekė; `variant.sku` = kodas (`SVS65045` → `65045`); option'ai (Color, Size…) = varianto eilutė; nuotraukos; aprašymas; `product_type` |
+| `shopify.py` | savagegear.com, dam.de, prologicfishing.com, madcat-fishing.com, pennfishing.eu (`/products.json`) | en | prekė = bazinė prekė; `variant.sku` = kodas (`SVS65045` → `65045`); option'ai (Color, Size…) = varianto eilutė; nuotraukos; aprašymas; `product_type` |
 | `sportfishtackle.py` | sportfishtackle.de/de/artiklar/<slug>.html (sąrašas iš sportfiskeprylar.se sitemap, slug prasideda ženklu) | de | JSON-LD `offers[].sku` = kodas, `gtin12` = EAN (`specs.eans`), varianto pavadinimas; `TeknSpec` lentelė → sekcijos tekstas; zoom nuotraukos |
 | `http.py` | – | – | User-Agent, pauzė ≥ 1 s, 429/5xx → backoff (Retry-After), klaida → `None` (crawl tęsiasi) |
 
@@ -276,6 +276,11 @@ Patikrinta iš Devin VM (paieška pagal Albatros kodą):
     Lokalus rezultatas (Stock 10.21): 2 721 zuklys puslapis, 2 241 prekė su zuklys turiniu; be nuotraukos
     liko 2 447 prekės iš 7 246 (buvo 3 464). Daugiausia be nuotraukos: Mepps 550, Crazy Fish 367,
     Rapala 340, Lucky Craft 210, Borika 161, Kuusamo 94, Savage Gear 86, RAM Mounts 84, Stroft 77.
+  - **shop.stroft.de** (`scrape_manufacturer --source stroft-shop`, STROFT gamintojo WooCommerce):
+    `product-sitemap.xml` -> puslapiai; `data-product_variations` `sku` = Albatros kodas (`9628Y`),
+    kiekvieno varianto nuotrauka -> `specs.code_images`. Mažmenininko šaltinis (`RETAIL_SOURCES`):
+    tik kodo nuotrauka, **negrupuoja** (esamų STROFT prekių grupės nekeičiamos). Faktas (Stock 12.07):
+    75 STROFT ir 56 PENN prekės su likučiu buvo be nuotraukos (Salsify FOTO – 404).
   - **nemus.lt** (`scrape_manufacturer --source nemus`, vartotojas leido; Albatros el. parduotuvė,
     vienintelė Jobe / Humminbird / Minn Kota / Borika tiesioginė): sitemap.xml -> **visas katalogas**
     (~1 500 puslapių, robots.txt leidžia; paieška uždrausta). Kodas = JSON-LD `model` (= Albatros kodas).

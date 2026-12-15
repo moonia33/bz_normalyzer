@@ -36,7 +36,7 @@ from apps.suppliers.adapters.registry import register_adapter
 logger = logging.getLogger(__name__)
 
 # Mažmenininkų puslapiai kodams be gamintojo turinio, pirmumo tvarka.
-RETAIL_SOURCES = ("nemus", "zuklys")
+RETAIL_SOURCES = ("nemus", "zuklys", "stroft-shop")
 PRICE_FACTOR = Decimal("1.5")
 CENT = Decimal("0.01")
 NEMUS = "nemus"
@@ -732,7 +732,10 @@ def apply_manufacturer_content(items: list[NormalizedItem], lookup: dict) -> Non
                 for source in RETAIL_SOURCES
                 if (source, item.external_id.upper()) in lookup
             ]
-            _apply_retail(item, next((c for c in retail if c.images), retail[0] if retail else None))
+            code = item.external_id.upper()
+            _apply_retail(
+                item, next((c for c in retail if _retail_images(c, code)), retail[0] if retail else None)
+            )
             continue
         slug = content.url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".html")
         item.extra["product_group"] = f"{source}:{slug}"
@@ -761,8 +764,14 @@ def apply_manufacturer_content(items: list[NormalizedItem], lookup: dict) -> Non
             item.ean = None
 
 
+def _retail_images(content, code: str) -> list[str]:
+    """Kodo nuotrauka (`specs.code_images`, pvz. STROFT spalva) pirma, tada puslapio."""
+    code_image = ((content.specs or {}).get("code_images") or {}).get(code)
+    return [*([code_image] if code_image else []), *content.images]
+
+
 def _apply_retail(item: NormalizedItem, content) -> None:
-    """Mažmenininko (nemus.lt, zuklys.lt) puslapis: tik nuotraukos ir parametrai, be grupavimo."""
+    """Mažmenininko (nemus.lt, zuklys.lt, shop.stroft.de) puslapis: tik nuotraukos ir parametrai, be grupavimo."""
     if content is None:
         return
     item.extra["retail_url"] = content.url
@@ -770,7 +779,7 @@ def _apply_retail(item: NormalizedItem, content) -> None:
     specs = dict((section.get("rows") or {}).get(item.external_id.upper()) or {})
     if specs:
         item.attributes = {**(item.attributes or {}), "specs": specs}
-    item.images = list(dict.fromkeys([*item.images, *content.images]))
+    item.images = list(dict.fromkeys([*item.images, *_retail_images(content, item.external_id.upper())]))
     if item.images and not item.extra.get("main_image_url"):
         item.extra["main_image_url"] = item.images[0]
 
