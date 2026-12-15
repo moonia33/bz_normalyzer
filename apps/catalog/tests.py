@@ -25,6 +25,8 @@ class ResolveCodeTests(TestCase):
     def test_line_rating_by_context(self):
         self.assertEqual(resolve_code("Line Rating", "jūriniai meškerykočiai"), "testcurve")
         self.assertEqual(resolve_code("Line Rating", "braided lines"), "line_strength")
+        self.assertEqual(resolve_code("Line Rating", "karpinis valas"), "line_strength")
+        self.assertEqual(resolve_code("Line Rating", "fly lines"), "line_strength")
         self.assertIsNone(resolve_code("Line Rating", "luggage"))
 
     def test_context_rules(self):

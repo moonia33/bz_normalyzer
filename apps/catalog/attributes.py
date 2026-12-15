@@ -177,9 +177,10 @@ CONTEXT_RULES: list[tuple[str, str, str]] = [
     ("length", _LINES_CTX, "line_length"),
     ("diameter", _LINES_CTX, "line_diameter"),
     ("diameter", r"graibšt|graibst|\bnets?\b|podbier|landing", "hoop_diameter"),
-    # 'Line Rating 20 - 30 lb': meškerės klasė (lb) = testcurve, valo – stiprumas.
-    ("line_rating", _RODS_CTX, "testcurve"),
+    # 'Line Rating 20 - 30 lb': valo – stiprumas, meškerės klasė (lb) = testcurve.
+    # Valai pirmi: 'Karpinis valas' / 'Fly line' match'ina ir _RODS_CTX.
     ("line_rating", _LINES_CTX, "line_strength"),
+    ("line_rating", _RODS_CTX, "testcurve"),
 ]
 
 # Kodai, kurių galutinė tapatybė priklauso nuo konteksto.
