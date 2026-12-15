@@ -599,7 +599,8 @@ class StroftTests(SimpleTestCase):
         from apps.suppliers.manufacturers import stroft
 
         sitemap = _response(
-            text="<loc>https://shop.stroft.de/shop/</loc><loc>https://shop.stroft.de/produkt/color/</loc>"
+            text="<loc>https://shop.stroft.de/shop/</loc><loc>http://10.0.0.1/produkt/x/</loc>"
+            "<loc>https://shop.stroft.de/produkt/color/</loc>"
         )
         s = mock.Mock()
         s.get.side_effect = [sitemap, _response(content=STROFT_PAGE.encode())]

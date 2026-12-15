@@ -10,6 +10,7 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+from urllib.parse import urlsplit
 
 from lxml import html as lxml_html
 
@@ -18,6 +19,7 @@ from apps.suppliers.manufacturers import http
 SOURCE = "stroft-shop"
 LANGUAGE = "de"
 SITEMAP = "https://shop.stroft.de/product-sitemap.xml"
+HOSTS = {"shop.stroft.de"}
 _LOC = re.compile(r"<loc>\s*([^<\s]+/produkt/[^<\s]+)\s*</loc>")
 _VARIATIONS = re.compile(r'data-product_variations="([^"]*)"')
 
@@ -62,7 +64,8 @@ def crawl(languages=(), delay: float = http.MIN_DELAY, limit: int = 0, s=None, s
     if response is None or response.status_code != 200:
         return False
     complete = True
-    for n, url in enumerate(dict.fromkeys(_LOC.findall(response.text))):
+    urls = [u for u in dict.fromkeys(_LOC.findall(response.text)) if urlsplit(u).hostname in HOSTS]
+    for n, url in enumerate(urls):
         if limit and n >= limit:
             return False
         page = http.get(s, url, delay, **kwargs)
