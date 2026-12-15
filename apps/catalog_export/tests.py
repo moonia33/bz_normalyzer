@@ -860,6 +860,14 @@ class ProfileAxesTests(TestCase):
             selling_price=Decimal("10.00"), attributes=attrs,
         )
 
+    def test_rod_power_is_rods_option(self):
+        self._offer("P-1", "PENN Prevail III Boat Heavy", {"axes": {"Rod Power": "Heavy"}})
+        self._offer("P-2", "PENN Prevail III Boat XH", {"axes": {"Rod Power": "Extra Heavy"}})
+        item = build_catalog_payload()["items"][0]
+        options = {v["code"]: v["options"] for v in item["variants"]}
+        self.assertEqual(options["P-1"], {"rod-power": "heavy"})
+        self.assertEqual(options["P-2"], {"rod-power": "extra-heavy"})
+
     def test_profile_gates_option_axes(self):
         # rods profilis: (rod_length_m, testcurve, casting_weight, sections,
         # model). 'line-diameter' varijuoja bet profilyje nėra -> ne option.
