@@ -136,30 +136,34 @@ def _in_stock(offer: Offer) -> bool:
 
 
 def apply_discounts(supplier: Supplier) -> int:
-    """Offer.discount_percent = aktyvios akcijos % (be akcijos – None).
+    """Aktyvių akcijų % -> `Offer.cost_discount_percent` (ir `discount_percent`).
 
-    Tik tiekėjams su akcijų šaltiniu (jų feed'ai nuolaidos neturi). Kviečiama po
-    kiekvieno importo, nes pilnas katalogo importas nuolaidą nunulina.
+    Tiekėjams su akcijų šaltiniu (jų feed'ai nuolaidos neturi) akcija mažina ir pardavimo
+    kainą. `cost_only` akcija (pvz. Albatros projekto kainos) mažina tik savikainą –
+    pardavimo nuolaida lieka iš feed'o. Kviečiama po kiekvieno importo, nes pilnas
+    katalogo importas nuolaidą nunulina.
     """
-    if supplier.code not in SOURCES:
+    promos = SupplierPromotion.objects.filter(supplier=supplier, is_active=True)
+    sale_managed = supplier.code in SOURCES
+    if not sale_managed and not promos.filter(cost_only=True).exists():
         return 0
-    active = dict(
-        SupplierPromotion.objects.filter(supplier=supplier, is_active=True).values_list(
-            "code", "discount_percent"
-        )
-    )
+    active = {p.code: p for p in promos.only("code", "discount_percent", "cost_only")}
     changed = []
+    fields = ["cost_discount_percent"] + (["discount_percent"] if sale_managed else [])
     for offer in Offer.objects.filter(supplier=supplier).only(
         "id", "sku", "external_id", "discount_percent", "cost_discount_percent"
     ):
-        wanted = active.get(_code(offer))
-        if offer.discount_percent != wanted or offer.cost_discount_percent != wanted:
-            offer.discount_percent = wanted
-            offer.cost_discount_percent = wanted
+        promo = active.get(_code(offer))
+        cost = promo.discount_percent if promo else None
+        dirty = offer.cost_discount_percent != cost
+        offer.cost_discount_percent = cost
+        if sale_managed:
+            sale = cost if promo and not promo.cost_only else None
+            dirty = dirty or offer.discount_percent != sale
+            offer.discount_percent = sale
+        if dirty:
             changed.append(offer)
-    Offer.objects.bulk_update(
-        changed, ["discount_percent", "cost_discount_percent"], batch_size=500
-    )
+    Offer.objects.bulk_update(changed, fields, batch_size=500)
     return len(changed)
 
 

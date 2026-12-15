@@ -187,3 +187,86 @@ class CostTests(TestCase):
         offer = Offer.objects.select_related("supplier").get(pk=self.offer.pk)
         self.assertIsNone(offer.cost_discount_percent)
         self.assertEqual(offer_prices(offer)[1], Decimal("10.00"))
+
+
+class CostOnlyTests(TestCase):
+    def setUp(self):
+        self.supplier = Supplier.objects.create(code="albatros", name="Albatros", sku_prefix="AL.")
+        self.offer = Offer.objects.create(
+            supplier=self.supplier, external_id="1594964", sku="1594964", name="PENN", stock=1,
+            is_available=True, purchase_price=Decimal("161.65"), selling_price=Decimal("242.48"),
+            discount_percent=10,
+        )
+
+    def _promo(self, pct=25, active=True):
+        return SupplierPromotion.objects.create(
+            supplier=self.supplier, code="1594964", reference="PROJEKTAS",
+            discount_percent=pct, cost_only=True, is_active=active,
+        )
+
+    def test_reduces_cost_keeps_sale_discount(self):
+        from apps.catalog_export.services import offer_prices
+
+        self._promo()
+        self.assertEqual(promotions.apply_discounts(self.supplier), 1)
+        offer = Offer.objects.select_related("supplier").get(pk=self.offer.pk)
+        self.assertEqual(offer.cost_discount_percent, 25)
+        self.assertEqual(offer.discount_percent, 10)
+        self.assertEqual(offer_prices(offer)[1], Decimal("121.24"))
+
+    def test_no_cost_only_promotions_untouched(self):
+        Offer.objects.filter(pk=self.offer.pk).update(cost_discount_percent=5)
+        self.assertEqual(promotions.apply_discounts(self.supplier), 0)
+        self.assertEqual(Offer.objects.get(pk=self.offer.pk).cost_discount_percent, 5)
+
+    def test_inactive_promotion_clears_cost(self):
+        self._promo()
+        promotions.apply_discounts(self.supplier)
+        self._promo_other = SupplierPromotion.objects.create(
+            supplier=self.supplier, code="OTHER", reference="PROJEKTAS", discount_percent=15, cost_only=True,
+        )
+        SupplierPromotion.objects.filter(code="1594964").update(is_active=False)
+        promotions.apply_discounts(self.supplier)
+        offer = Offer.objects.get(pk=self.offer.pk)
+        self.assertIsNone(offer.cost_discount_percent)
+        self.assertEqual(offer.discount_percent, 10)
+
+    def test_fox_cost_only_promotion_keeps_sale_price(self):
+        fox = Supplier.objects.create(code="fox", name="FOX", sku_prefix="FX.")
+        offer = Offer.objects.create(
+            supplier=fox, external_id="B1", sku="B1", name="B1", stock=1, purchase_price=Decimal("10"),
+        )
+        SupplierPromotion.objects.create(
+            supplier=fox, code="B1", reference="PROJEKTAS", discount_percent=20, cost_only=True,
+        )
+        promotions.apply_discounts(fox)
+        offer.refresh_from_db()
+        self.assertEqual(offer.cost_discount_percent, 20)
+        self.assertIsNone(offer.discount_percent)
+
+    def test_command_from_project_file(self):
+        import tempfile
+
+        from django.core.management import call_command
+        from openpyxl import Workbook
+
+        Offer.objects.create(
+            supplier=self.supplier, external_id="9628Y", sku="9628Y", name="STROFT", stock=92,
+            purchase_price=Decimal("23.14"),
+        )
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["NomNr*", "Pavadinimas", "Kiekis*", "Kaina be nuolaidos*", "Kaina su nuolaida + PVM", "Nuolaidos %"])
+        ws.append(["1594964", "PENN", 1, 161.6529, 146.700007, 0.25])
+        ws.append(["9628Y", "STROFT", 1, 9.0909, 11, 0])
+        ws.append(["1653627", "Prologic", 2, 87.02, 89.50, 0.15])
+        with tempfile.NamedTemporaryFile(suffix=".xlsx") as fh:
+            wb.save(fh.name)
+            call_command("import_promotion_costs", fh.name, "--dry-run", stdout=open("/dev/null", "w"))
+            self.assertFalse(SupplierPromotion.objects.exists())
+            call_command("import_promotion_costs", fh.name, stdout=open("/dev/null", "w"))
+        promos = dict(SupplierPromotion.objects.values_list("code", "discount_percent"))
+        self.assertEqual(promos, {"1594964": 25, "9628Y": 61, "1653627": 15})
+        self.assertTrue(all(SupplierPromotion.objects.values_list("cost_only", flat=True)))
+        self.assertEqual(Offer.objects.get(external_id="1594964").cost_discount_percent, 25)
+        self.assertEqual(Offer.objects.get(external_id="1594964").discount_percent, 10)
