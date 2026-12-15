@@ -48,6 +48,8 @@ _CANONICAL: list[tuple[str, str, list[str], str, str]] = [
                                "Schnurstärke kg", "Schnurstärke lbs",
                                "Wytrzymałość żyłki kg", "Wytrzymałość żyłki lbs"], "number", "kg"),
     ("action", "axis", ["Action", "Aktion", "Akcja"], "text", ""),
+    # Meškerės galia (Heavy / Extra Heavy); lb reikšmės – testcurve.
+    ("rod_power", "axis", ["Rod Power"], "text", ""),
     ("rod_type", "axis", ["Rod Type"], "text", ""),
     ("egi", "axis", ["Egi"], "text", ""),
     ("reel_size", "axis", ["Reel Size"], "text", ""),

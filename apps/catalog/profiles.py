@@ -150,7 +150,7 @@ PROFILES: list[CategoryProfile] = [
     CategoryProfile(
         "rods",
         _RODS_CTX,
-        ("rod_length_m", "rod_length_ft", "testcurve", "casting_weight", "sections", "model"),
+        ("rod_length_m", "rod_length_ft", "testcurve", "casting_weight", "sections", "rod_power", "model"),
         composite_rules=(
             # sekcijos visomis feed kalbomis: PL '2 składy'/'1 część',
             # EN '2/3 parts'/'2pcs', DE '2 Teile', '+2T' (tip sekcijos).
