@@ -3,11 +3,18 @@ from __future__ import annotations
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ingestion.models import Offer
-from apps.suppliers.manufacturers import climax, nemus, sportex, zuklys
+from apps.suppliers.manufacturers import climax, nemus, sportex, stroft, zuklys
 from apps.suppliers.manufacturers.brands import BRANDS, BrandSource
 from apps.suppliers.models import ManufacturerContent
 
-SOURCES = {"climax": climax, "nemus": nemus, "sportex": sportex, "zuklys": zuklys, **BRANDS}
+SOURCES = {
+    "climax": climax,
+    "nemus": nemus,
+    "sportex": sportex,
+    stroft.SOURCE: stroft,
+    "zuklys": zuklys,
+    **BRANDS,
+}
 
 
 def _series_codes(brand: str, series: str) -> list[str]:
@@ -149,6 +156,11 @@ class Command(BaseCommand):
                             else {}
                         ),
                         **({"offer": parsed["offer"]} if parsed.get("offer") else {}),
+                        **(
+                            {"code_images": parsed["code_images"]}
+                            if parsed.get("code_images")
+                            else {}
+                        ),
                     },
                     "codes": parsed["codes"],
                     "images": parsed["images"],
