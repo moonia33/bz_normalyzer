@@ -251,7 +251,7 @@ class CostOnlyTests(TestCase):
         from openpyxl import Workbook
 
         Offer.objects.create(
-            supplier=self.supplier, external_id="9628Y", sku="9628Y", name="STROFT", stock=92,
+            supplier=self.supplier, external_id="9628y", sku="9628y", name="STROFT", stock=92,
             purchase_price=Decimal("23.14"),
         )
         wb = Workbook()
@@ -270,3 +270,11 @@ class CostOnlyTests(TestCase):
         self.assertTrue(all(SupplierPromotion.objects.values_list("cost_only", flat=True)))
         self.assertEqual(Offer.objects.get(external_id="1594964").cost_discount_percent, 25)
         self.assertEqual(Offer.objects.get(external_id="1594964").discount_percent, 10)
+        self.assertEqual(Offer.objects.get(external_id="9628y").cost_discount_percent, 61)
+
+    def test_command_refuses_b2b_promotion_supplier(self):
+        from django.core.management import CommandError, call_command
+
+        Supplier.objects.create(code="fox", name="FOX", sku_prefix="FX.")
+        with self.assertRaises(CommandError):
+            call_command("import_promotion_costs", "/nonexistent.xlsx", "--supplier", "fox")

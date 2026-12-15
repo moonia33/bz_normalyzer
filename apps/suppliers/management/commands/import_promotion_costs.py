@@ -13,11 +13,12 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models.functions import Upper
 from django.utils import timezone
 
 from apps.ingestion.models import Offer
 from apps.suppliers.models import Supplier, SupplierPromotion
-from apps.suppliers.promotions import apply_discounts
+from apps.suppliers.promotions import SOURCES, apply_discounts
 
 COLUMNS = {
     "code": ("nomnr", "code", "kodas"),
@@ -96,11 +97,15 @@ class Command(BaseCommand):
         supplier_obj = Supplier.objects.filter(code=supplier).first()
         if supplier_obj is None:
             raise CommandError(f"Nėra tiekėjo {supplier}")
+        if supplier in SOURCES:
+            raise CommandError(f"{supplier} akcijas sinchronizuoja B2B – projekto kainų čia neįkelti")
         rows = read_rows(Path(path))
         vat = Decimal(str(supplier_obj.vat_rate if supplier_obj.vat_rate is not None else "0.21"))
         offers = {
             _code(o.sku or o.external_id): o
-            for o in Offer.objects.filter(supplier=supplier_obj, external_id__in=[r["code"] for r in rows])
+            for o in Offer.objects.annotate(code_upper=Upper("external_id")).filter(
+                supplier=supplier_obj, code_upper__in=[r["code"] for r in rows]
+            )
         }
         now = timezone.now()
         missing, skipped, plan = [], [], []
