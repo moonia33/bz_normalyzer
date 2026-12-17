@@ -221,8 +221,9 @@ def _manufacturer_source(offer) -> tuple[str, dict] | None:
     return None
 
 
-# Tiekėjo mažmeninės parduotuvės tekstas jau tiekėjo kalba – naudojamas tiesiogiai, neverčiamas.
-RETAIL_TEXT_SOURCES = {"albatros": ("nemus",)}
+# Tiekėjo parduotuvės / gamintojo originalus tekstas tos kalbos (nemus.lt LT, fish.shimano.com PL) –
+# naudojamas tiesiogiai, neverčiamas.
+RETAIL_TEXT_SOURCES = {"albatros": ("nemus",), "shimano": ("shimano",)}
 _INLINE_LIST = re.compile(r"^(.*?:)\s+-\s+(.+)$")
 
 

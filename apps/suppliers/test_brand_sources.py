@@ -623,3 +623,60 @@ class StroftCommandTests(TestCase):
         content = ManufacturerContent.objects.get(source="stroft-shop")
         self.assertEqual(content.codes, ["9628B", "9628Y"])
         self.assertEqual(content.specs["code_images"]["9628B"], "https://shop.stroft.de/9628B.jpg")
+
+
+SHIMANO_PL_PAGE = """<html><head><title>Technium A Mono | ŻYŁKI</title></head><body>
+<img src="https://dassets2.shimano.com/x/Product/PRD_P-Technium-A-Mono_Main.jpg/jcr:content/renditions/w.jpeg">
+<section class="article product__description_section"><div class="product__description_section__content">
+<p>Shimano Technium to seria żyłek.<br>Najważniejszym elementem jest 3-warstwowa budowa.<br></p>
+<button class="read-more"><span>CZYTAJ WIĘCEJ</span></button></div></section>
+<section class="spec-table"><table class="spec-table__table"><tbody class="spec-table__tbody">
+<tr><th>KOD PRODUKTU</th><th>SZPULA (M)</th><th>ŚREDNICA (MM)</th></tr>
+<tr><td>tec20016a</td><td>200</td><td>0.165</td></tr>
+<tr><td>TEC20018A</td><td>200</td><td></td></tr>
+</tbody></table></section></body></html>"""
+
+
+class ShimanoPlParseTests(SimpleTestCase):
+    def test_description_and_codes(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        parsed = shimano_pl.parse_page(SHIMANO_PL_PAGE.encode())
+        self.assertEqual(parsed["series"], "Technium A Mono")
+        self.assertEqual(
+            parsed["intro"],
+            "Shimano Technium to seria żyłek.\nNajważniejszym elementem jest 3-warstwowa budowa.",
+        )
+        self.assertEqual(parsed["codes"], ["TEC20016A", "TEC20018A"])
+        self.assertEqual(
+            parsed["sections"][0]["rows"],
+            {"TEC20016A": {"SZPULA (M)": "200", "ŚREDNICA (MM)": "0.165"}, "TEC20018A": {"SZPULA (M)": "200"}},
+        )
+        self.assertEqual(
+            parsed["images"], ["https://dassets2.shimano.com/x/Product/PRD_P-Technium-A-Mono_Main.jpg"]
+        )
+
+    def test_category_page_skipped(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        self.assertIsNone(shimano_pl.parse_page(b"<html><title>Product Line</title><body></body></html>"))
+
+    def test_crawl_only_product_urls(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        sitemap = _response(
+            content=(
+                "<urlset><url><loc>https://fish.shimano.com/pl-PL</loc></url>"
+                "<url><loc>https://fish.shimano.com/pl-PL/product/line/p-technium-a-mono.html</loc></url>"
+                "</urlset>"
+            ).encode()
+        )
+        sitemap.text = sitemap.content.decode()
+        s = mock.Mock()
+        s.get.side_effect = [sitemap, _response(content=SHIMANO_PL_PAGE.encode())]
+        gen = shimano_pl.crawl(s=s, sleep=lambda _: None)
+        lang, url, parsed = next(gen)
+        self.assertEqual((lang, url), ("pl", "https://fish.shimano.com/pl-PL/product/line/p-technium-a-mono.html"))
+        with self.assertRaises(StopIteration) as stop:
+            next(gen)
+        self.assertTrue(stop.exception.value)
