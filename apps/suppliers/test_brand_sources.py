@@ -693,3 +693,10 @@ class ShimanoPlParseTests(SimpleTestCase):
         _lang, url, _parsed = next(shimano_pl.crawl(s=s, sleep=lambda _: None))
         self.assertEqual(url, "https://fish.shimano.com/pl-PL/product/a/p-spod-&-marker.html")
         self.assertEqual(s.get.call_args_list[1].args[0], url)
+
+    def test_crawl_respects_languages(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        s = mock.Mock()
+        self.assertEqual(list(shimano_pl.crawl(("en",), s=s, sleep=lambda _: None)), [])
+        s.get.assert_not_called()

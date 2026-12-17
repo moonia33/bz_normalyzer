@@ -83,6 +83,8 @@ def parse_page(content: bytes | str) -> dict | None:
 
 def crawl(languages=(), delay: float = http.MIN_DELAY, limit: int = 0, s=None, sleep=None):
     """Sitemap -> kiekvienas /product/ puslapis; True tik nuskaičius visus."""
+    if languages and LANGUAGE not in languages:
+        return True
     if s is None:
         s = http.session()
         s.headers["Accept-Language"] = LANGUAGE
