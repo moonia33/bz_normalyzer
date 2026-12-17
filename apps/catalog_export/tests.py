@@ -493,6 +493,15 @@ class ExportPayloadTests(TestCase):
         self.assertEqual([v["tekstas"] for v in sent.values()], ["Red"])
         self.assertEqual(AT.objects.count(), count)
 
+    def test_translate_attributes_accept(self):
+        from apps.ingestion.management.commands.translate_attributes import _accept
+
+        self.assertEqual(_accept("005 Orange", "oranžinė"), "")
+        self.assertEqual(_accept("Yellow 0.215mm", "geltona 0,215mm"), "Geltona 0,215mm")
+        self.assertEqual(_accept("Size 16", "dydis 16"), "Dydis 16")
+        self.assertEqual(_accept("black", "juoda"), "juoda")
+        self.assertEqual(_accept("FAST", "greitas"), "Greitas")
+
     def test_minimal_options_prefers_size_and_name_match(self):
         """Horizon Holdall atvejis: size vienintelis skiria variantus –
         unit_* ir model nebetampa options, nueina į features."""
