@@ -1436,6 +1436,20 @@ class TranslateLangPrepareTests(TestCase):
         self.assertIn("Polish", system)
         self.assertNotIn("atsarginis būgnelis", system)
 
+    def test_lithuanian_base_name_and_category_not_sent_to_other_languages(self):
+        offer = Offer.objects.get(external_id="SW1")
+        offer.base_name = "Sukrė Fox Black Label Mini Swinger"
+        offer.category = Category.objects.create(name="Sukriukės")
+        offer.save(update_fields=["base_name", "category"])
+        with tempfile.NamedTemporaryFile(suffix=".jsonl") as tmp:
+            pl = json.loads(self._prepare("pl", tmp.name)[0]["body"]["messages"][1]["content"])
+        with tempfile.NamedTemporaryFile(suffix=".jsonl") as tmp:
+            lt = json.loads(self._prepare("lt", tmp.name)[0]["body"]["messages"][1]["content"])
+        self.assertEqual(pl["base_name"], "")
+        self.assertNotIn("shop_category", pl)
+        self.assertEqual(lt["base_name"], "Sukrė Fox Black Label Mini Swinger")
+        self.assertEqual(lt["shop_category"], "Sukriukės")
+
 
 class DescriptionClearedTests(TestCase):
     def _feed_xml(self, accessory: str, variant: str) -> bytes:

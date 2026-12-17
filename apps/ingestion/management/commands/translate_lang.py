@@ -442,7 +442,7 @@ class Command(BaseCommand):
                 for key, value in offer_fields.items()
                 if key not in ("name", "attributes", "technical_description")
             }
-            fields["name"] = offer.base_name or offer.name or ""
+            fields["name"] = offer_fields.get("base_name") or offer.name or ""
             fields["variants"] = variants[:80]
             targets.append((f"pt:{product_id}", offer, fields))
         return targets
@@ -517,6 +517,10 @@ class Command(BaseCommand):
                     fields["is_accessory"] = True
                 if offer.category_id:
                     fields["shop_category"] = offer.category.name
+                if wrong_language({"base_name": fields["base_name"]}, lang.code):
+                    fields["base_name"] = ""
+                if wrong_language({"shop_category": fields.get("shop_category")}, lang.code):
+                    fields.pop("shop_category")
                 attributes = _spec_attributes(offer.attributes, offer.name or "")
                 manufacturer = None
                 if not (offer.description or "").strip():
