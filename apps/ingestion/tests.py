@@ -1684,6 +1684,36 @@ class ShimanoBaitWeightTests(TestCase):
         self.assertEqual(items["TEC20016A"]["axes"]["strength"], "2,85kg")
         self.assertEqual(items["TECHV620"]["axes"]["strength"], "14.0kg")
 
+    def test_single_grams_on_rods_is_casting_weight(self):
+        from apps.suppliers.adapters.shimano import ShimanoAdapter
+
+        def row(code, desc1, desc2, itemgroup):
+            return ";".join(
+                ["1", code, code, "", desc1, desc2, "2", "10.00", "20.00", "20.00",
+                 "001", "Y", itemgroup, "Shimano", "", "001", "Y", ""]
+            )
+
+        rows = [
+            "header",
+            row("ULXRSH425", "Rod Ultegra XR Surf Hybrid", "4,25m 250g 3pc", "."),
+            row("GTSJ198", "Game Type Slow Jigging", "1,98m 6'6\" 500g 1+1pc", "Game Type Boat"),
+            row("MSSI274", "Rod Moonshot Spinning Inshore", "2,74m 9'0\" plug 6-32g jig 38g", "Moonshot Spinning"),
+            row("MSSJ274", "Rod Moonshot Spinning Jig", "2,74m jig 38g plug 6-32g", "Moonshot Spinning"),
+            row("BTUN88", "Lure Bantam Undulator 88F FB", "88mm 17g 005 St Ayu", "Crankbait Spinning"),
+            row("KAI300", "Line Kairiki 8+", "300m 0.06mm 4.8g M. Green", "Braid PowerPro"),
+        ]
+        adapter = ShimanoAdapter.__new__(ShimanoAdapter)
+        items = {i["code"]: i for i in adapter.parse("\r\n".join(rows).encode())}
+        self.assertEqual(items["ULXRSH425"]["axes"]["casting_weight"], "250g")
+        self.assertNotIn("weight", items["ULXRSH425"]["axes"])
+        self.assertEqual(items["GTSJ198"]["axes"]["casting_weight"], "500g")
+        self.assertEqual(items["MSSI274"]["axes"]["casting_weight"], "6-32g")
+        self.assertEqual(items["MSSI274"]["axes"]["weight"], "38g")
+        self.assertEqual(items["MSSJ274"]["axes"]["casting_weight"], "6-32g")
+        self.assertEqual(items["MSSJ274"]["axes"]["weight"], "38g")
+        self.assertEqual(items["BTUN88"]["axes"]["weight"], "17g")
+        self.assertEqual(items["KAI300"]["axes"]["weight"], "4.8g")
+
 
 class ShimanoSpareGroupingTests(TestCase):
     def test_spare_rows_do_not_join_variant_group(self):

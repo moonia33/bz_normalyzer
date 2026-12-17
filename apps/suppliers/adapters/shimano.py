@@ -215,13 +215,25 @@ def _is_line_context(itemgroup: str, desc1: str) -> bool:
     return bool(_LINE_CONTEXT_RX.search(f"{itemgroup} {desc1}"))
 
 
+# Meškerės: vienas 'NNg' (be diapazono) yra metimo svoris, ne prekės svoris
+# ('Rod Ultegra XR Surf Hybrid 4,25m 250g 3pc'). Meškerės ilgis visada su kableliu,
+# valų ilgis – sveikas skaičius ('300m'), masalų – 'mm'.
+_ROD_CONTEXT_RX = re.compile(r"\brods?\b", re.I)
+_ROD_LENGTH_RX = re.compile(r"\b\d+[.,]\d+\s*m\b", re.I)
+
+
+def _is_rod_context(itemgroup: str, desc1: str, desc2: str) -> bool:
+    return bool(_ROD_CONTEXT_RX.search(f"{itemgroup} {desc1}") or _ROD_LENGTH_RX.search(desc2))
+
+
 def _parse_desc2(
-    desc2: str, code: str = "", line_context: bool = True
+    desc2: str, code: str = "", line_context: bool = True, rod_context: bool = False
 ) -> tuple[dict[str, str], str]:
     """'85mm 008 St Sexy Shad' -> {size, color}; 'Spin 2.70m 12-28g 2pc' ->
     {rod_type, length, casting_weight, sections}. Liekana -> color/variantas.
     Prekės kodas desc2 viduje ('59VZNM70T08 AYU') pašalinamas.
-    'kg' be valo konteksto -> weight. Atskiri '-' skirtukai praleidžiami.
+    'kg' be valo konteksto -> weight. Meškerių 'NNg' -> casting_weight.
+    Atskiri '-' skirtukai praleidžiami.
     Grąžina (ašys, desc2-be-kodo)."""
     axes: dict[str, str] = {}
     leftover: list[str] = []
@@ -256,11 +268,17 @@ def _parse_desc2(
                         pass
                     axes[axis] = m.group(0)
                 elif axis == "casting_weight":
+                    single = axes.get(axis, "")
+                    if single and "-" not in single:
+                        # 'jig 38g plug 6-32g': pavienė meškerės reikšmė lieka svoriu
+                        axes.setdefault("weight", single)
                     axes[axis] = f"{m.group(1)}-{m.group(2)}g"
                 elif axis == "strength_lb":
                     axes[axis] = m.group(0).lower()
                 elif axis == "strength" and not line_context:
                     axes["weight"] = m.group(0)
+                elif axis == "weight" and rod_context and "casting_weight" not in axes:
+                    axes["casting_weight"] = m.group(0)
                 else:
                     axes[axis] = m.group(0)
                 matched = True
@@ -359,11 +377,14 @@ class ShimanoAdapter(BaseAdapter):
             itemgroup = cells[12]
             base_desc1, section = _clean_desc1(desc1, desc2)
             inferred_group = _infer_group(desc1, desc2) if itemgroup == "." else ""
+            group = inferred_group or itemgroup
+            line_context = _is_line_context(group, desc1)
             axes, desc2_clean = (
                 _parse_desc2(
                     desc2,
                     code,
-                    line_context=_is_line_context(inferred_group or itemgroup, desc1),
+                    line_context=line_context,
+                    rod_context=not line_context and _is_rod_context(group, desc1, desc2),
                 )
                 if desc2
                 else ({}, desc2)
