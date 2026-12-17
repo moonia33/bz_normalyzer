@@ -700,3 +700,14 @@ class ShimanoPlParseTests(SimpleTestCase):
         s = mock.Mock()
         self.assertEqual(list(shimano_pl.crawl(("en",), s=s, sleep=lambda _: None)), [])
         s.get.assert_not_called()
+
+    def test_english_description_dropped(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        page = SHIMANO_PL_PAGE.replace(
+            "Shimano Technium to seria żyłek.<br>Najważniejszym elementem jest 3-warstwowa budowa.",
+            "Technium is a line series with a 3-layer construction.",
+        )
+        parsed = shimano_pl.parse_page(page.encode())
+        self.assertEqual(parsed["intro"], "")
+        self.assertEqual(parsed["codes"], ["TEC20016A", "TEC20018A"])

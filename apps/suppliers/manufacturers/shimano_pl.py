@@ -19,6 +19,8 @@ LANGUAGE = "pl"
 SITEMAP = "https://fish.shimano.com/pl-PL/sitemap.xml"
 _LOC = re.compile(r"<loc>\s*(https://fish\.shimano\.com/pl-PL/product/[^<\s]+\.html)\s*</loc>")
 _CODE_HEADER = re.compile(r"^kod\b", re.IGNORECASE)
+# Dalis pl-PL puslapių palikti su anglišku aprašymu – be lenkiškų raidžių aprašymas neimamas.
+_POLISH = re.compile(r"[ąćęłńóśźż]", re.IGNORECASE)
 
 
 def _clean(text: str) -> str:
@@ -62,6 +64,7 @@ def parse_page(content: bytes | str) -> dict | None:
     """Prekės puslapis -> {series, intro, sections, codes, images}; kategorijos puslapis (be kodų) -> None."""
     text = content.decode("utf-8", "replace") if isinstance(content, bytes) else content
     tree = lxml_html.fromstring(text)
+    intro = _description(tree)
     series = _clean(tree.xpath("string(//title)").split("|")[0])
     sections = _sections(tree, series)
     codes = sorted({code for section in sections for code in section["rows"]})
@@ -74,7 +77,7 @@ def parse_page(content: bytes | str) -> dict | None:
     ][:1]
     return {
         "series": series,
-        "intro": _description(tree),
+        "intro": intro if _POLISH.search(intro) else "",
         "sections": sections,
         "codes": codes,
         "images": images,
