@@ -429,6 +429,70 @@ class ExportPayloadTests(TestCase):
             external_id=external_id, name=name, attributes=attrs, **defaults
         )
 
+    def test_attribute_translations_exported(self):
+        from apps.catalog.models import AttributeTranslation as AT
+
+        self._make_offer("C-1", "Reel Black", {"axes": {"size": "2500", "color": "Black"}})
+        self._make_offer("C-2", "Reel Red", {"axes": {"size": "2500", "color": "Red"}})
+        item = build_catalog_payload()["items"][0]
+        self.assertNotIn("option_label_translations", item)
+        self.assertNotIn("option_type_translations", item)
+        black = item["option_labels"]["color"]["black"]
+        AT.objects.create(kind="value", axis="color", source=black, language="lt", text="Juoda")
+        AT.objects.create(kind="name", axis="color", source="Color", language="lt", text="Spalva")
+        AT.objects.create(kind="name", axis="gear-ratio", source="Gear Ratio", language="pl", text="Przełożenie")
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(
+            item["option_label_translations"], {"color": {"black": {"en": black, "lt": "Juoda"}}}
+        )
+        self.assertEqual(item["option_type_translations"], {"color": {"en": "Color", "lt": "Spalva"}})
+        gear = next(f for f in item["features"] if f["code"] == "gear-ratio")
+        self.assertEqual(gear["name_translations"], {"en": "Gear Ratio", "pl": "Przełożenie"})
+        variant = next(v for v in item["variants"] if v["code"] == "C-1")
+        color = next(f for f in variant["features"] if f["code"] == "color")
+        self.assertEqual(color["value_translations"], {"en": black, "lt": "Juoda"})
+
+    @override_settings(OPENAI_API_KEY="test")
+    def test_translate_attributes_command(self):
+        import json
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        from apps.catalog.models import AttributeTranslation as AT
+
+        self._make_offer("C-1", "Reel Black", {"axes": {"size": "2500", "color": "Black"}})
+        self._make_offer("C-2", "Reel Red", {"axes": {"size": "2500", "color": "Red"}})
+
+        def fake_post(url, **kwargs):
+            items = json.loads(kwargs["json"]["messages"][1]["content"])
+            content = {
+                "items": {i: "LT " + v["tekstas"] for i, v in items.items() if v["tekstas"] != "Red"}
+            }
+            response = mock.Mock()
+            response.json.return_value = {"choices": [{"message": {"content": json.dumps(content)}}]}
+            return response
+
+        path = "apps.ingestion.management.commands.translate_attributes.requests.post"
+        with mock.patch(path, side_effect=fake_post) as post:
+            call_command("translate_attributes", "--language", "lt", "--dry-run", stdout=StringIO())
+            post.assert_not_called()
+            self.assertFalse(AT.objects.exists())
+            call_command("translate_attributes", "--language", "lt", stdout=StringIO())
+        values = dict(AT.objects.filter(kind="value", axis="color").values_list("source", "text"))
+        self.assertEqual(values["Black"], "LT Black")
+        self.assertNotIn("Red", values)  # be atsakymo neįrašoma
+        self.assertTrue(AT.objects.filter(kind="name", axis="color", text="LT Color").exists())
+        # skaičiai / vienetai (2500, 10) neverčiami
+        self.assertFalse(AT.objects.filter(kind="value", source__in=["2500", "10"]).exists())
+        count = AT.objects.count()
+        with mock.patch(path, side_effect=fake_post) as post:
+            call_command("translate_attributes", "--language", "lt", stdout=StringIO())
+            sent = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+        self.assertEqual([v["tekstas"] for v in sent.values()], ["Red"])
+        self.assertEqual(AT.objects.count(), count)
+
     def test_minimal_options_prefers_size_and_name_match(self):
         """Horizon Holdall atvejis: size vienintelis skiria variantus –
         unit_* ir model nebetampa options, nueina į features."""

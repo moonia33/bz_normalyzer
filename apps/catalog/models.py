@@ -191,3 +191,37 @@ class ProductText(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.product.sku} [{self.language.code}]"
+
+
+class AttributeTranslation(TimeStampedModel):
+    """Savybės / varianto ašies pavadinimo ar reikšmės vertimas (žodynas).
+
+    `axis` – eksporto kodas ('lure-buoyancy'), `source` – eksportuojamas EN tekstas.
+    `manual` – taisyta admine, `translate_attributes` neperrašo.
+    """
+
+    class Kind(models.TextChoices):
+        NAME = "name", "pavadinimas"
+        VALUE = "value", "reikšmė"
+
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    axis = models.CharField(max_length=64)
+    source = models.CharField(max_length=255)
+    language = models.CharField(max_length=8)
+    text = models.CharField(max_length=255, blank=True)
+    manual = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["axis", "kind", "source", "language"]
+        verbose_name = "savybės vertimas"
+        verbose_name_plural = "savybių vertimai"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "axis", "source", "language"],
+                name="uniq_attribute_translation",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.axis}:{self.source} [{self.language}] {self.text}"
+

@@ -12,6 +12,8 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.catalog import attribute_i18n
+from apps.catalog.attribute_i18n import NAME, VALUE
 from apps.catalog.models import Category, Product
 from apps.catalog.parts import product_is_part
 from apps.corecfg.models import Language, get_config
@@ -878,14 +880,18 @@ def _features(
         if len(parsed.display or value) > FEATURE_VALUE_MAX_LEN:
             return
         seen.add(code)
+        name_en = meta.get("label") or resolved.replace("_", " ").title()
+        value_en = parsed.display or value
         features.append(
             {
                 "code": code,
                 "value": parsed.code or value_code(value),
                 "name_translations": {
-                    "en": meta.get("label") or resolved.replace("_", " ").title()
+                    "en": name_en, **attribute_i18n.lookup(NAME, code, name_en)
                 },
-                "value_translations": {"en": parsed.display or value},
+                "value_translations": {
+                    "en": value_en, **attribute_i18n.lookup(VALUE, code, value_en)
+                },
                 "value_num": _num_str(parsed.num),
                 "value_num_max": _num_str(parsed.num_max),
                 "unit": parsed.unit,
@@ -1084,6 +1090,28 @@ def offer_prices(offer: Offer) -> tuple:
     return price_net, cost_net, pack_price, pack_purchase_price
 
 
+def _axis_label(ax: str) -> str:
+    return (ATTRIBUTE_META.get(_norm_axis(ax)) or {}).get("label") or (
+        ax.replace("-", " ").replace("_", " ").title()
+    )
+
+
+def _option_translations(option_labels: dict) -> tuple[dict, dict]:
+    """option_labels -> (option_label_translations, option_type_translations) iš žodyno."""
+    labels_tr: dict[str, dict] = {}
+    types_tr: dict[str, dict] = {}
+    for ax, labels in option_labels.items():
+        name_en = _axis_label(ax)
+        names = attribute_i18n.lookup(NAME, ax, name_en)
+        if names:
+            types_tr[ax] = {"en": name_en, **names}
+        for value_code, label in sorted(labels.items()):
+            values = attribute_i18n.lookup(VALUE, ax, label)
+            if values:
+                labels_tr.setdefault(ax, {})[value_code] = {"en": label, **values}
+    return labels_tr, types_tr
+
+
 def _new_variant(
     offer: Offer,
     options: dict,
@@ -1104,10 +1132,13 @@ def _new_variant(
                 "code": ax,
                 "value": m.get("code") or value_code(m.get("label") or ""),
                 "name_translations": {
-                    "en": (ATTRIBUTE_META.get(_norm_axis(ax)) or {}).get("label")
-                    or ax.replace("-", " ").replace("_", " ").title()
+                    "en": _axis_label(ax),
+                    **attribute_i18n.lookup(NAME, ax, _axis_label(ax)),
                 },
-                "value_translations": {"en": m.get("label") or ""},
+                "value_translations": {
+                    "en": m.get("label") or "",
+                    **attribute_i18n.lookup(VALUE, ax, m.get("label")),
+                },
                 "value_num": _num_str(m.get("num")),
                 "value_num_max": _num_str(m.get("num_max")),
                 "unit": m.get("unit") or "",
@@ -1322,6 +1353,7 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
 
     items: list[dict] = []
     _load_category_names()
+    attribute_i18n.load()
     try:
         with collect():
             for product in products_qs.iterator(chunk_size=500):
@@ -1390,9 +1422,15 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
                 )
                 if badges is not None:
                     items[-1]["badges"] = badges
+                label_tr, type_tr = _option_translations(option_labels)
+                if label_tr:
+                    items[-1]["option_label_translations"] = label_tr
+                if type_tr:
+                    items[-1]["option_type_translations"] = type_tr
 
     finally:
         _CATEGORY_NAMES.clear()
+        attribute_i18n.clear()
     return {
         "format_version": FORMAT_VERSION,
         "source": "normalyzer",
