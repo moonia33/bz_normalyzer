@@ -3,7 +3,14 @@ from __future__ import annotations
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ingestion.models import Offer
-from apps.suppliers.manufacturers import climax, nemus, sportex, stroft, zuklys
+from apps.suppliers.manufacturers import (
+    climax,
+    nemus,
+    shimano_pl,
+    sportex,
+    stroft,
+    zuklys,
+)
 from apps.suppliers.manufacturers.brands import BRANDS, BrandSource
 from apps.suppliers.models import ManufacturerContent
 
@@ -11,6 +18,7 @@ SOURCES = {
     "climax": climax,
     "nemus": nemus,
     "sportex": sportex,
+    shimano_pl.SOURCE: shimano_pl,
     stroft.SOURCE: stroft,
     "zuklys": zuklys,
     **BRANDS,

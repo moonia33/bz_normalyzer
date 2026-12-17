@@ -1583,6 +1583,21 @@ class RetailTextTests(TestCase):
         )
         self.assertEqual(retail_description(other, "lt"), "")
 
+    def test_shimano_original_pl_description(self):
+        from apps.ingestion.management.commands.translate_lang import retail_description
+        from apps.suppliers.models import ManufacturerContent
+
+        shimano = Offer.objects.create(
+            supplier=Supplier.objects.create(code="shimano", name="Shimano"), external_id="TEC20016A",
+            sku="TEC20016A", name="Line Technium", is_published=True, selling_price=Decimal("5.00"),
+        )
+        ManufacturerContent.objects.create(
+            source="shimano", url="https://fish.shimano.com/pl-PL/p-technium.html", language="pl",
+            series="Technium A Mono", description="Shimano Technium to seria żyłek.", codes=["TEC20016A"],
+        )
+        self.assertEqual(retail_description(shimano, "pl"), "<p>Shimano Technium to seria żyłek.</p>")
+        self.assertEqual(retail_description(shimano, "lt"), "")
+
     def test_command_overwrites_translated_description(self):
         OfferText.objects.create(offer=self.offer, language=self.lang, name="Liemenė", description="<p>GPT</p>")
         ProductText.objects.create(
