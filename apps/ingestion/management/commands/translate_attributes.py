@@ -145,16 +145,13 @@ class Command(BaseCommand):
             for start in range(0, len(missing), opts["chunk"]):
                 chunk = missing[start : start + opts["chunk"]]
                 result = _translate(chunk, lang, model)
-                AttributeTranslation.objects.bulk_create(
-                    [
-                        AttributeTranslation(
-                            kind=kind, axis=axis, source=source, language=lang,
-                            text=result.get((kind, axis, source)) or source,
-                        )
-                        for (kind, axis, source), _ctx in chunk
-                    ],
-                    ignore_conflicts=True,
-                )
-                written += len(chunk)
+                # be atsakymo – neįrašoma, kitas paleidimas bandys iš naujo
+                rows = [
+                    AttributeTranslation(kind=kind, axis=axis, source=source, language=lang, text=text)
+                    for (kind, axis, source), _ctx in chunk
+                    if (text := result.get((kind, axis, source)))
+                ]
+                AttributeTranslation.objects.bulk_create(rows, ignore_conflicts=True)
+                written += len(rows)
                 self.stdout.write(f"[{lang}] {written}/{len(missing)}")
             self.stdout.write(self.style.SUCCESS(f"[{lang}] įrašyta {written}"))

@@ -467,7 +467,9 @@ class ExportPayloadTests(TestCase):
 
         def fake_post(url, **kwargs):
             items = json.loads(kwargs["json"]["messages"][1]["content"])
-            content = {"items": {i: "LT " + v["tekstas"] for i, v in items.items()}}
+            content = {
+                "items": {i: "LT " + v["tekstas"] for i, v in items.items() if v["tekstas"] != "Red"}
+            }
             response = mock.Mock()
             response.json.return_value = {"choices": [{"message": {"content": json.dumps(content)}}]}
             return response
@@ -480,14 +482,15 @@ class ExportPayloadTests(TestCase):
             call_command("translate_attributes", "--language", "lt", stdout=StringIO())
         values = dict(AT.objects.filter(kind="value", axis="color").values_list("source", "text"))
         self.assertEqual(values["Black"], "LT Black")
-        self.assertEqual(values["Red"], "LT Red")
+        self.assertNotIn("Red", values)  # be atsakymo neįrašoma
         self.assertTrue(AT.objects.filter(kind="name", axis="color", text="LT Color").exists())
         # skaičiai / vienetai (2500, 10) neverčiami
         self.assertFalse(AT.objects.filter(kind="value", source__in=["2500", "10"]).exists())
         count = AT.objects.count()
         with mock.patch(path, side_effect=fake_post) as post:
             call_command("translate_attributes", "--language", "lt", stdout=StringIO())
-            post.assert_not_called()
+            sent = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+        self.assertEqual([v["tekstas"] for v in sent.values()], ["Red"])
         self.assertEqual(AT.objects.count(), count)
 
     def test_minimal_options_prefers_size_and_name_match(self):
