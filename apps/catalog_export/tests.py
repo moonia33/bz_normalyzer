@@ -499,6 +499,9 @@ class ExportPayloadTests(TestCase):
         self.assertEqual(_accept("005 Orange", "oranžinė"), "")
         self.assertEqual(_accept("Yellow 0.215mm", "geltona 0,215mm"), "Geltona 0,215mm")
         self.assertEqual(_accept("Size 16", "dydis 16"), "Dydis 16")
+        self.assertEqual(_accept("Size 16", "dydis 160"), "")
+        self.assertEqual(_accept("3.0Gou 010 Chart", "3.0 010 Chart"), "")
+        self.assertEqual(_accept("80% Cotton, 20% Polyester", "80% medvilnė, 20% poliesteris"), "80% medvilnė, 20% poliesteris")
         self.assertEqual(_accept("black", "juoda"), "juoda")
         self.assertEqual(_accept("FAST", "greitas"), "Greitas")
 
