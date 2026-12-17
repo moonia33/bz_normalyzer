@@ -1593,6 +1593,8 @@ class RetailTextTests(TestCase):
         self.assertTrue(wrong_language({"seo_keywords": "przynęta, masalas, Korda"}, "pl"))
         self.assertFalse(wrong_language({"name": "RidgeMonkey Bivvy Lite Elite IR"}, "pl"))
         self.assertTrue(wrong_language({"name": "Bluza Fox džemperis"}, "pl"))
+        self.assertTrue(wrong_language({"name": "FOX DŽEMPERIS"}, "pl"))
+        self.assertTrue(wrong_language({"name": "Ciężarek švino 20 g"}, "pl"))
         self.assertFalse(wrong_language({"name": "Wędka Delphin Kočka 3,0 m"}, "pl"))
         self.assertFalse(wrong_language({"name": "Woblery Savage Gear 3D Perch", "seo_keywords": "voblery, skirt"}, "pl"))
         self.assertFalse(wrong_language({"name": "Spinings Shimano", "description": "Tas ir ūdens izturīgs"}, "lv"))

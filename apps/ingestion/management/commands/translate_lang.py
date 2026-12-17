@@ -295,7 +295,7 @@ _LT_LETTERS = {
 _LT_WORDS = {
     "pl": re.compile(
         r"\b(?:ir|su|yra|iš)\b"
-        r"|\b\w*[čšžČŠŽ]\w*(?:as|is|ys|us|ai|os|ių|ui|ės|ė|ą)\b"
+        r"|(?i:\b\w*[čšž]\w*(?:as|is|ys|us|ai|os|ių|ui|ės|ė|ą|o)\b)"
         r"|\b(?:[Mm]ešker|[Gg]uminuk|[Kk]abliuk|[Mm]asal[aoiu]|[Žž]vej|[Žž]ūkl|[Pp]avadėl|[Pp]lūd|[Bb]lizg|[Uu]žtikrin|[Aa]tsargin)\w*"
         r"|\b(?:[Rr]it(?:ė|ės|ei|ėms|ėmis)|[Vv]alas|[Pp]intas|[Ss]kirt(?:as|a|i|os))\b"
     ),
