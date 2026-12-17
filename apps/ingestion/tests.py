@@ -1683,6 +1683,7 @@ class ShimanoBaitWeightTests(TestCase):
             row("ULXRSH425", "Rod Ultegra XR Surf Hybrid", "4,25m 250g 3pc", "."),
             row("GTSJ198", "Game Type Slow Jigging", "1,98m 6'6\" 500g 1+1pc", "Game Type Boat"),
             row("MSSI274", "Rod Moonshot Spinning Inshore", "2,74m 9'0\" plug 6-32g jig 38g", "Moonshot Spinning"),
+            row("MSSJ274", "Rod Moonshot Spinning Jig", "2,74m jig 38g plug 6-32g", "Moonshot Spinning"),
             row("BTUN88", "Lure Bantam Undulator 88F FB", "88mm 17g 005 St Ayu", "Crankbait Spinning"),
             row("KAI300", "Line Kairiki 8+", "300m 0.06mm 4.8g M. Green", "Braid PowerPro"),
         ]
@@ -1693,6 +1694,8 @@ class ShimanoBaitWeightTests(TestCase):
         self.assertEqual(items["GTSJ198"]["axes"]["casting_weight"], "500g")
         self.assertEqual(items["MSSI274"]["axes"]["casting_weight"], "6-32g")
         self.assertEqual(items["MSSI274"]["axes"]["weight"], "38g")
+        self.assertEqual(items["MSSJ274"]["axes"]["casting_weight"], "6-32g")
+        self.assertEqual(items["MSSJ274"]["axes"]["weight"], "38g")
         self.assertEqual(items["BTUN88"]["axes"]["weight"], "17g")
         self.assertEqual(items["KAI300"]["axes"]["weight"], "4.8g")
 

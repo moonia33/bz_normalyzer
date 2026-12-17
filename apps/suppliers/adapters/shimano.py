@@ -268,6 +268,10 @@ def _parse_desc2(
                         pass
                     axes[axis] = m.group(0)
                 elif axis == "casting_weight":
+                    single = axes.get(axis, "")
+                    if single and "-" not in single:
+                        # 'jig 38g plug 6-32g': pavienė meškerės reikšmė lieka svoriu
+                        axes.setdefault("weight", single)
                     axes[axis] = f"{m.group(1)}-{m.group(2)}g"
                 elif axis == "strength_lb":
                     axes[axis] = m.group(0).lower()
