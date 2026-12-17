@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 from django.conf import settings
+from django.db.models import Prefetch
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -1313,7 +1314,16 @@ def build_catalog_payload(supplier_code: str | None = None) -> dict:
     products_qs = (
         Product.objects.filter(is_active=True)
         .select_related("brand", "category")
-        .prefetch_related("texts__language", "offers__supplier", "offers__texts__language")
+        .prefetch_related(
+            "texts__language",
+            # pastovi variantų eilė – kitaip item_hash keičiasi po kiekvieno importo
+            Prefetch(
+                "offers",
+                queryset=Offer.objects.select_related("supplier")
+                .prefetch_related("texts__language")
+                .order_by("id"),
+            ),
+        )
         .filter(offers__is_published=True)
         .distinct()
     )

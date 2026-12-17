@@ -76,6 +76,28 @@ class ExportPayloadTests(TestCase):
             attributes={"specs": {"Color": "Black/Grey"}},
         )
 
+    def test_variants_follow_offer_id_order(self):
+        second = Offer.objects.create(
+            supplier=self.supplier,
+            external_id="AAA-2",
+            sku="AAA-2",
+            name="Variant Two",
+            product=self.product,
+            stock=5,
+            is_available=True,
+            is_published=True,
+            selling_price=Decimal("12.10"),
+            size_raw="Large",
+        )
+        second.stock = 3
+        second.save()
+        self.offer.stock = 4
+        self.offer.save()
+        item = build_catalog_payload()["items"][0]
+        self.assertEqual(
+            [v["supplier_code"] for v in item["variants"]], ["AAA-1", "AAA-2"]
+        )
+
     def test_multi_variant_product_name_has_no_variant_params(self):
         self.product.base_name = "Variant"
         self.product.save()
