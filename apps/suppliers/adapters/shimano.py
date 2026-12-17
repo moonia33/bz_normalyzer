@@ -203,16 +203,31 @@ def _infer_group(desc1: str, desc2: str) -> str:
     return ""
 
 
-def _parse_desc2(desc2: str, code: str = "") -> tuple[dict[str, str], str]:
+# Valų grupės/pavadinimai: tik juose 'kg' reiškia stiprumą, kitur – svorį
+# (boilių pakuotė 'Boillie Krill Peach 20mm - 3kg').
+_LINE_CONTEXT_RX = re.compile(
+    r"\b(?:lines?|braids?|mono\w*|fluoro\w*|powerpro|kairiki|leaders?|hook\s?(?:length|link)s?)\b",
+    re.I,
+)
+
+
+def _is_line_context(itemgroup: str, desc1: str) -> bool:
+    return bool(_LINE_CONTEXT_RX.search(f"{itemgroup} {desc1}"))
+
+
+def _parse_desc2(
+    desc2: str, code: str = "", line_context: bool = True
+) -> tuple[dict[str, str], str]:
     """'85mm 008 St Sexy Shad' -> {size, color}; 'Spin 2.70m 12-28g 2pc' ->
     {rod_type, length, casting_weight, sections}. Liekana -> color/variantas.
     Prekės kodas desc2 viduje ('59VZNM70T08 AYU') pašalinamas.
+    'kg' be valo konteksto -> weight. Atskiri '-' skirtukai praleidžiami.
     Grąžina (ašys, desc2-be-kodo)."""
     axes: dict[str, str] = {}
     leftover: list[str] = []
     kept: list[str] = []
     code_l = code.lower()
-    tokens = desc2.split()
+    tokens = [t for t in desc2.split() if t != "-"]
     # Multi-token '8-16 lbs': sujungiama prieš match'inimą
     merged: list[str] = []
     for token in tokens:
@@ -244,6 +259,8 @@ def _parse_desc2(desc2: str, code: str = "") -> tuple[dict[str, str], str]:
                     axes[axis] = f"{m.group(1)}-{m.group(2)}g"
                 elif axis == "strength_lb":
                     axes[axis] = m.group(0).lower()
+                elif axis == "strength" and not line_context:
+                    axes["weight"] = m.group(0)
                 else:
                     axes[axis] = m.group(0)
                 matched = True
@@ -341,7 +358,16 @@ class ShimanoAdapter(BaseAdapter):
             picture = cells[14]
             itemgroup = cells[12]
             base_desc1, section = _clean_desc1(desc1, desc2)
-            axes, desc2_clean = _parse_desc2(desc2, code) if desc2 else ({}, desc2)
+            inferred_group = _infer_group(desc1, desc2) if itemgroup == "." else ""
+            axes, desc2_clean = (
+                _parse_desc2(
+                    desc2,
+                    code,
+                    line_context=_is_line_context(inferred_group or itemgroup, desc1),
+                )
+                if desc2
+                else ({}, desc2)
+            )
             if section:
                 axes["section"] = section
             items.append(
@@ -360,9 +386,7 @@ class ShimanoAdapter(BaseAdapter):
                     "cnv": cells[10],
                     "stock_flag": cells[11],
                     "itemgroup": itemgroup,
-                    "inferred_group": (
-                        _infer_group(desc1, desc2) if itemgroup == "." else ""
-                    ),
+                    "inferred_group": inferred_group,
                     "brand": brand,
                     "picture": picture,
                     "raw": cells,
