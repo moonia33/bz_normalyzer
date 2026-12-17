@@ -492,7 +492,7 @@ def _failed_codes(shop_response: dict) -> set[str]:
     codes: set[str] = set()
     offset = 0
     while True:
-        rows = client.get(f"{RUNS_PATH}/{run_id}/items?status=failed&limit=500&offset={offset}")
+        rows = client.get(f"{RUNS_PATH}/{run_id}/items?status=error&limit=500&offset={offset}")
         codes |= {row.get("external_code") or "" for row in rows}
         if len(rows) < 500:
             return codes

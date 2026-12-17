@@ -493,6 +493,16 @@ class ExportPayloadTests(TestCase):
         self.assertEqual([v["tekstas"] for v in sent.values()], ["Red"])
         self.assertEqual(AT.objects.count(), count)
 
+    def test_failed_codes_reads_error_items(self):
+        from unittest import mock
+
+        from apps.catalog_export.pipeline import _failed_codes
+
+        with mock.patch("apps.catalog_export.pipeline.ShopClient") as client:
+            client.return_value.get.return_value = [{"external_code": "MS.1", "status": "error"}]
+            self.assertEqual(_failed_codes({"id": 7, "failed_items": 1}), {"MS.1"})
+        self.assertIn("status=error", client.return_value.get.call_args.args[0])
+
     def test_translate_attributes_accept(self):
         from apps.ingestion.management.commands.translate_attributes import _accept
 
