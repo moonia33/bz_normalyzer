@@ -1433,7 +1433,7 @@ class TranslateLangPrepareTests(TestCase):
         with tempfile.NamedTemporaryFile(suffix=".jsonl") as tmp:
             lines = self._prepare("pl", tmp.name)
         system = lines[0]["body"]["messages"][0]["content"]
-        self.assertIn("lenkų", system)
+        self.assertIn("Polish", system)
         self.assertNotIn("atsarginis būgnelis", system)
 
 
@@ -1578,6 +1578,17 @@ class RetailTextTests(TestCase):
         self.assertFalse(wrong_language({"name": "Wędka spinningowa Savage Gear SG6"}, "pl"))
         self.assertFalse(wrong_language({"name": "Savage Gear SG6", "description": "Ritė"}, "lt"))
         self.assertFalse(wrong_language({"name": "Delphin TOKYO"}, "pl"))
+        self.assertTrue(
+            wrong_language(
+                {"name": "Wędka Shimano Bassterra", "seo_title": "Shimano Bassterra meškerė spinningowa"}, "pl"
+            )
+        )
+
+    def test_non_lt_prompt_has_no_lithuanian(self):
+        from apps.ingestion.management.commands.translate_lang import SYSTEM_PROMPT_TEMPLATE
+
+        prompt = SYSTEM_PROMPT_TEMPLATE.format(lang="Polish")
+        self.assertNotRegex(prompt, r"[ąčęėįšųūžĄČĘĖĮŠŲŪŽ]")
 
     def test_only_configured_supplier(self):
         from apps.ingestion.management.commands.translate_lang import retail_description

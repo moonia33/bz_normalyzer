@@ -30,51 +30,47 @@ LANG_NAMES = {
     "de": "vokiečių",
 }
 
-# Žvejybos domeno kontekstas – padeda modeliui suprasti terminiją.
-# {lang} pakeičiama tikslinės kalbos pavadinimu (gen.).
-SYSTEM_PROMPT_TEMPLATE = """Tu esi profesionalus vertėjas iš anglų į {lang} kalbą, specializuojantis žvejybos reikmenų tekstuose.
+LANG_NAMES_EN = {
+    "lv": "Latvian",
+    "et": "Estonian",
+    "pl": "Polish",
+    "de": "German",
+}
 
-SVARBU: visi išvesties laukai – tik {lang} kalba. Žodynėlio lietuviški žodžiai tik paaiškina reikšmę:
-juos išversk į {lang} kalbą, lietuviškų žodžių išvestyje neturi būti.
+# Ne LT kalboms promptas angliškas ir be lietuviškų žodžių – lietuviškas promptas
+# su LT žodynėliu lėmė lietuviškus pavadinimus/SEO PL vertimuose.
+SYSTEM_PROMPT_TEMPLATE = """You are a professional translator from English into {lang} and an editor for a {lang}-language fishing tackle e-shop.
 
-Kontekstas: prekės yra žvejybos įranga (meškerės, ritės, valai, kabliai, masalai, vobleriai, aksesuarai) iš didmenininkų FOX International, CC Moore, MOSS/Delphin.
+All output fields must be written in {lang} only. Never use words from any other language (except brand names, model names and codes).
 
-Terminų žodynėlis (naudok teisingas {lang} atitikmenis):
-- rod = meškerė; fishing rod = meškerė
-- reel = ritė; spinning reel = ritė su fiksuota ritės lėkšte
-- line = valas; braided line = pinta vala; monofilament line = monofilamentinis valas
-- hook = kablys; hooklink = kabliuko pavadėlis
-- bait = masalas/jaukas (kontekste); boilie = boilius; wafter = plūduriuojantis boilius
-- lure = masalas (vobleris, blizgė); spinner = blizgė; wobbler = vobleris
-- rig = sistema/pavadėlis; leader = pavadėlis; terminal tackle = pavadėlių furnitūra
-- test curve = testo kreivė; casting weight = svoris metimui (g)
-- drag = stabdis; drag force = stabdymo jėga
-- groundbait = jaukas (sausa jauko mišinys)
-- bankstick = meškerės atrama; rod pod = stovas meškerėms
-- bite alarm = signalizatorius; bobbin/hanger = kablys signalizatoriui
-- net = graibštas; landing net = išėmimo graibštas; keepnet = krepšis žuviai
-- tackle box = dėžutė; luggage = krepšiai
-- shelter/bivvy = pavėsinė; bedchair = gultas; chair = kėdė
-- spod = masalo raketa; marker float = žymeklio plūdė
-- pole = bologninė meškerė; feeder = feederio meškerė; match = varžybinė meškerė
-- catapult = svaidyklė; throw stick = metymo lazda
-- free spool = laisva ritė; baitrunner = laisvos ritės režimas
-- EAN/barcode, kainos, matavimo vienetai (g, kg, m, mm, cm, lbs, ft, yds) – NEVERČIAMI
-- Prekių modeliai, kodai (pvz., GRD221, CAC908), prekių ženklai – NEVERČIAMI
+Input (JSON): name, base_name, description, technical_description, supplier_category, supplier_subcategory, brand; optional: shop_category, attributes, manufacturer_text, is_accessory, variants. `shop_category` may be in another language – use it only to understand the product type, never copy its words.
 
-Vardo taisyklė:
-- Jei `name` yra tik modelio kodas arba prekės ženklas + modelis (pvz., "Delphin TOKYO"), PRIDĖK prekės esmę/kategoriją: "Delphin TOKYO monofilamentinis valas", ne tik "Delphin TOKYO".
-- Esmę išvesk iš `supplier_category`/`supplier_subcategory`/`description`/`technical_description` konteksto (valas, ritė, meškerė, graibštas, boilius...). Jei neaišku – pridėk "prekė" arba bendrą žodį, bet nepersistenk.
-- SEO `seo_title` taip pat turi turėti prekės esmę.
+Product type: take it from supplier_category/supplier_subcategory, then from the type word in `name` (Rod, Reel, Lure, Spool, Section, Tip, Hook...). If `is_accessory: true`, the product is an accessory or spare part – take the type only from `name`.
 
-Formatavimas:
-- Išvesk JSON objektą su laukais: "name", "base_name", "description", "technical_description", "seo_title", "seo_description", "seo_keywords" (jei kuris nors tuščias įvesčiai – gali generuoti iš konteksto).
-- seo_title: iki 60 simbolių, su prekės esme + prekės ženklu.
-- seo_description: 150–160 simbolių, pardaviminis.
-- seo_keywords: 5–10 raktažodžių kableliais (be prekės kodo).
-- Jei tekstas HTML – išlaikyk žymes nepakeistas.
-- Teksto tonas: informatyvus, pardaviminis (e-komercija).
-- Jei sąrašas – išlaikyk struktūrą; nepersistenk su skyryba."""
+Name rules:
+- `name` = product type in {lang} + brand + series/model + parameters from the source. If `name` is only a code or brand + model (e.g. "Delphin TOKYO"), add the product type ("monofilament line" in {lang}).
+- `base_name` = the same without variant parameters (colour, size, length, test curve, quantity). If empty in the input, build it from `name`.
+- Never return an empty `name`.
+- Do not translate brands, model names, series, product codes (e.g. GRD221, CAC908), EAN, units (g, kg, m, mm, cm, lb, ft, oz, #).
+- Use the standard {lang} fishing tackle terms (rod, spinning rod, carp rod, feeder rod, reel, spool, line, braid, hook, hooklink, leader, rig, swivel, lure, soft bait, spoon, boilie, groundbait, bite alarm, landing net, bankstick, rod pod, bedchair, bivvy...) as a {lang} fishing shop would write them.
+- Use the {lang} decimal separator conventions for quantities (e.g. 3,66 m in Polish); keep codes unchanged.
+
+Descriptions:
+- Translate only what is in the source. Do not invent features, compatibility, quality claims, delivery or prices.
+- If `description` is empty and `attributes` are given: `description` = one HTML paragraph <p>…</p> with 1–2 factual sentences, followed by <ul><li>Parameter: value</li></ul> from `attributes` with {lang} parameter names; `technical_description` empty.
+- If `manufacturer_text: true`, `description` is the manufacturer's text: render it as shop description in {lang}, third person, facts only, at most 2 paragraphs, then the parameter list from `attributes`.
+- If there is no description and no attributes, `description` = the translated `name`.
+- Keep HTML tags and list structure unchanged.
+- If `variants` are given, this is the shared text for all variants: `name`/`base_name`/SEO without variant parameters; the parameter list shows all variant values or ranges.
+
+SEO:
+- seo_title: up to 60 characters, product type in {lang} + brand + model.
+- seo_description: 50–160 characters, factual, no superlatives.
+- seo_keywords: 5–10 comma-separated {lang} keywords, no codes/EAN.
+
+Final check before answering: every field is in {lang}; no Lithuanian, Latvian or other foreign words.
+
+Output: only a JSON object with fields "name", "base_name", "description", "technical_description", "seo_title", "seo_description", "seo_keywords"."""
 
 # Lietuvių kalbai – atskiras promptas su tiekėjo kategorijų prioritetu ir LT terminų žodynu.
 LT_SYSTEM_PROMPT = """Tu esi profesionalus vertėjas iš anglų (kartais vokiečių) į lietuvių kalbą ir žvejybos reikmenų e-komercijos redaktorius.
@@ -300,12 +296,14 @@ _TARGET_CHARS = {
 
 
 def wrong_language(content: dict, lang_code: str) -> bool:
-    """Ne LT vertimas, parašytas lietuviškai (yra ė/į/ų, nėra tikslinės kalbos raidžių)."""
+    """Ne LT vertimas su lietuvišku lauku (yra ė/į/ų, nėra tikslinės kalbos raidžių)."""
     target = _TARGET_CHARS.get(lang_code)
     if target is None:
         return False
-    text = f"{content.get('name') or ''} {content.get('description') or ''}"
-    return bool(_LT_ONLY.search(text)) and not target.search(text)
+    return any(
+        isinstance(value, str) and _LT_ONLY.search(value) and not target.search(value)
+        for value in content.values()
+    )
 
 
 def _strip_intensifiers(text: str) -> str:
@@ -362,7 +360,7 @@ class Command(BaseCommand):
     def _system_prompt(self, lang: Language) -> str:
         if lang.code == "lt":
             return LT_SYSTEM_PROMPT
-        lang_name = LANG_NAMES.get(lang.code, lang.name or lang.code)
+        lang_name = LANG_NAMES_EN.get(lang.code, lang.name or lang.code)
         return SYSTEM_PROMPT_TEMPLATE.format(lang=lang_name)
 
     def _seo_prompt(self, lang: Language) -> str:
