@@ -1584,6 +1584,22 @@ class RetailTextTests(TestCase):
             )
         )
 
+    def test_wrong_language_without_lt_only_letters(self):
+        from apps.ingestion.management.commands.translate_lang import wrong_language
+
+        self.assertTrue(wrong_language({"name": 'Crazy Fish Cruel Leech 2.2" guminukas'}, "pl"))
+        self.assertTrue(wrong_language({"description": "Guminukas realistiškos formos"}, "pl"))
+        self.assertTrue(wrong_language({"name": "Delphin MAMBA Carp monofilamentinis valas"}, "pl"))
+        self.assertTrue(wrong_language({"seo_keywords": "przynęta, masalas, Korda"}, "pl"))
+        self.assertFalse(wrong_language({"name": "RidgeMonkey Bivvy Lite Elite IR"}, "pl"))
+        self.assertTrue(wrong_language({"name": "Bluza Fox džemperis"}, "pl"))
+        self.assertTrue(wrong_language({"name": "FOX DŽEMPERIS"}, "pl"))
+        self.assertTrue(wrong_language({"name": "Ciężarek švino 20 g"}, "pl"))
+        self.assertFalse(wrong_language({"name": "Wędka Delphin Kočka 3,0 m"}, "pl"))
+        self.assertFalse(wrong_language({"name": "Woblery Savage Gear 3D Perch", "seo_keywords": "voblery, skirt"}, "pl"))
+        self.assertFalse(wrong_language({"name": "Spinings Shimano", "description": "Tas ir ūdens izturīgs"}, "lv"))
+        self.assertTrue(wrong_language({"name": "Shimano ritė"}, "lv"))
+
     def test_non_lt_prompt_has_no_lithuanian(self):
         from apps.ingestion.management.commands.translate_lang import SYSTEM_PROMPT_TEMPLATE
 
