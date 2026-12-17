@@ -1643,6 +1643,33 @@ class ShimanoInferGroupTests(TestCase):
 
 
 
+class ShimanoBaitWeightTests(TestCase):
+    def test_kg_is_weight_outside_lines(self):
+        from apps.suppliers.adapters.shimano import ShimanoAdapter
+
+        def row(code, desc1, desc2, itemgroup):
+            return ";".join(
+                ["1", code, code, "", desc1, desc2, "2", "10.00", "20.00", "20.00",
+                 "001", "Y", itemgroup, "Shimano", "", "001", "Y", ""]
+            )
+
+        rows = [
+            "header",
+            row("ISOKPB201000", "Bait Iso. Boillie Krill Peach", "20mm - 1kg", "Boilies"),
+            row("ISOKPB203000", "Bait Iso. Boillie Krill Peach", "20mm - 3kg", "Boilies"),
+            row("ISOKPPU1580", "Bait Iso Pop-Up Krill Peach", "15mm - 80g Fluoro Orange", "Boilies"),
+            row("TEC20016A", "Line Technium", "200m 0,16mm 2,85kg", "Monofilament"),
+            row("TECHV620", "Technium Hi Vis Mono", "620m 0.405mm 14.0kg Yellow", "."),
+        ]
+        adapter = ShimanoAdapter.__new__(ShimanoAdapter)
+        items = {i["code"]: i for i in adapter.parse("\r\n".join(rows).encode())}
+        self.assertEqual(items["ISOKPB201000"]["axes"], {"size": "20mm", "weight": "1kg"})
+        self.assertEqual(items["ISOKPB203000"]["axes"], {"size": "20mm", "weight": "3kg"})
+        self.assertEqual(items["ISOKPPU1580"]["axes"]["color"], "Fluoro Orange")
+        self.assertEqual(items["TEC20016A"]["axes"]["strength"], "2,85kg")
+        self.assertEqual(items["TECHV620"]["axes"]["strength"], "14.0kg")
+
+
 class ShimanoSpareGroupingTests(TestCase):
     def test_spare_rows_do_not_join_variant_group(self):
         from apps.suppliers.adapters.shimano import ShimanoAdapter
