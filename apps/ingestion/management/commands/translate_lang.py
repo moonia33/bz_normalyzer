@@ -59,7 +59,7 @@ Descriptions:
 - Translate only what is in the source. Do not invent features, compatibility, quality claims, delivery or prices.
 - If `description` is empty and `attributes` are given: `description` = one HTML paragraph <p>…</p> with 1–2 factual sentences, followed by <ul><li>Parameter: value</li></ul> from `attributes` with {lang} parameter names; `technical_description` empty.
 - If `manufacturer_text: true`, `description` is the manufacturer's text: render it as shop description in {lang}, third person, facts only, at most 2 paragraphs, then the parameter list from `attributes`.
-- If there is no description and no attributes, `description` = the translated `name`.
+- If there is no description, no attributes and no `variants`, `description` = the translated `name`.
 - Keep HTML tags and list structure unchanged.
 - If `variants` are given, this is the shared text for all variants: `name`/`base_name`/SEO without variant parameters; the parameter list shows all variant values or ranges.
 
