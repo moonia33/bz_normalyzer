@@ -34,6 +34,9 @@ LANG_NAMES = {
 # {lang} pakeičiama tikslinės kalbos pavadinimu (gen.).
 SYSTEM_PROMPT_TEMPLATE = """Tu esi profesionalus vertėjas iš anglų į {lang} kalbą, specializuojantis žvejybos reikmenų tekstuose.
 
+SVARBU: visi išvesties laukai – tik {lang} kalba. Žodynėlio lietuviški žodžiai tik paaiškina reikšmę:
+juos išversk į {lang} kalbą, lietuviškų žodžių išvestyje neturi būti.
+
 Kontekstas: prekės yra žvejybos įranga (meškerės, ritės, valai, kabliai, masalai, vobleriai, aksesuarai) iš didmenininkų FOX International, CC Moore, MOSS/Delphin.
 
 Terminų žodynėlis (naudok teisingas {lang} atitikmenis):
@@ -286,6 +289,23 @@ def product_retail_description(product_id: int, lang_code: str) -> str:
 _INTENSIFIER = re.compile(
     r"(?<!\bne\s)(?<!\bnėra\s)\b(?:itin|ypač|ypatingai)\s+(\w)", re.IGNORECASE
 )
+
+
+_LT_ONLY = re.compile(r"[ėįųĖĮŲ]")
+_TARGET_CHARS = {
+    "pl": re.compile(r"[łąęśćżźńŁĄĘŚĆŻŹŃ]"),
+    "lv": re.compile(r"[āēīķļņģĀĒĪĶĻŅĢ]"),
+    "et": re.compile(r"[õäöÕÄÖ]"),
+}
+
+
+def wrong_language(content: dict, lang_code: str) -> bool:
+    """Ne LT vertimas, parašytas lietuviškai (yra ė/į/ų, nėra tikslinės kalbos raidžių)."""
+    target = _TARGET_CHARS.get(lang_code)
+    if target is None:
+        return False
+    text = f"{content.get('name') or ''} {content.get('description') or ''}"
+    return bool(_LT_ONLY.search(text)) and not target.search(text)
 
 
 def _strip_intensifiers(text: str) -> str:
@@ -670,7 +690,7 @@ class Command(BaseCommand):
         for row in rows:
             prefix, _, raw_id = str(row.get("custom_id", "")).partition(":")
             content = self._row_content(row)
-            if content is None or not raw_id.isdigit():
+            if content is None or not raw_id.isdigit() or wrong_language(content, lang.code):
                 errors += 1
                 continue
             seo = self._seo_fields(content)

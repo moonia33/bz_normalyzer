@@ -1571,6 +1571,14 @@ class RetailTextTests(TestCase):
             "<ul><li>c</li></ul><p>Dydis 9,5 - 43 cm</p>",
         )
 
+    def test_wrong_language(self):
+        from apps.ingestion.management.commands.translate_lang import wrong_language
+
+        self.assertTrue(wrong_language({"name": "Savage Gear SG6 spininginė meškerė"}, "pl"))
+        self.assertFalse(wrong_language({"name": "Wędka spinningowa Savage Gear SG6"}, "pl"))
+        self.assertFalse(wrong_language({"name": "Savage Gear SG6", "description": "Ritė"}, "lt"))
+        self.assertFalse(wrong_language({"name": "Delphin TOKYO"}, "pl"))
+
     def test_only_configured_supplier(self):
         from apps.ingestion.management.commands.translate_lang import retail_description
 
