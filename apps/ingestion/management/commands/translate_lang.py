@@ -287,21 +287,28 @@ _INTENSIFIER = re.compile(
 )
 
 
-_LT_ONLY = re.compile(r"[ėįųĖĮŲ]")
-_TARGET_CHARS = {
-    "pl": re.compile(r"[łąęśćżźńŁĄĘŚĆŻŹŃ]"),
-    "lv": re.compile(r"[āēīķļņģĀĒĪĶĻŅĢ]"),
-    "et": re.compile(r"[õäöÕÄÖ]"),
+_LT_LETTERS = {
+    "pl": re.compile(r"[čėįšųūžČĖĮŠŲŪŽ]"),
+    "lv": re.compile(r"[ąęėįųĄĘĖĮŲ]"),
+    "et": re.compile(r"[ąčęėįųūĄČĘĖĮŲŪ]"),
+}
+_LT_WORDS = {
+    "pl": re.compile(
+        r"\b(?:ir|su|yra|iš)\b"
+        r"|\b(?:[Mm]ešker|[Gg]uminuk|[Kk]abliuk|[Mm]asal[aoiu]|[Žž]vej|[Žž]ūkl|[Pp]avadėl|[Pp]lūd|[Bb]lizg|[Uu]žtikrin|[Aa]tsargin)\w*"
+        r"|\b(?:[Rr]it(?:ė|ės|ei|ėms|ėmis)|[Vv]alas|[Pp]intas|[Ss]kirt(?:as|a|i|os))\b"
+    ),
 }
 
 
 def wrong_language(content: dict, lang_code: str) -> bool:
-    """Ne LT vertimas su lietuvišku lauku (yra ė/į/ų, nėra tikslinės kalbos raidžių)."""
-    target = _TARGET_CHARS.get(lang_code)
-    if target is None:
+    """Ne LT vertimas su lietuvišku lauku (lietuviškos raidės arba žodžiai, kurių tikslinėje kalboje nėra)."""
+    letters = _LT_LETTERS.get(lang_code)
+    if letters is None:
         return False
+    words = _LT_WORDS.get(lang_code)
     return any(
-        isinstance(value, str) and _LT_ONLY.search(value) and not target.search(value)
+        isinstance(value, str) and (letters.search(value) or (words and words.search(value)))
         for value in content.values()
     )
 
