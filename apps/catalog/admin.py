@@ -4,6 +4,7 @@ from django.utils.html import format_html
 
 from apps.ingestion.models import Offer
 from apps.catalog.models import (
+    AttributeTranslation,
     Brand,
     Category,
     Product,
@@ -287,3 +288,26 @@ class ProductAdmin(admin.ModelAdmin):
         ids = [obj.pk for obj in queryset if _image_count_for(obj) > 0]
         queryset.filter(pk__in=ids).update(is_active=True)
         self.message_user(request, f"Aktyvuota prekių su nuotraukomis: {len(ids)}")
+
+
+@admin.register(AttributeTranslation)
+class AttributeTranslationAdmin(admin.ModelAdmin):
+    list_display = ("axis", "kind", "source", "language", "text", "manual")
+    list_editable = ("text",)
+    list_filter = ("language", "kind", "manual", "axis")
+    search_fields = ("source", "text", "axis")
+
+    def save_model(self, request, obj, form, change):
+        obj.manual = True
+        super().save_model(request, obj, form, change)
+
+    def get_changelist_formset(self, request, **kwargs):
+        formset = super().get_changelist_formset(request, **kwargs)
+
+        class ManualFormSet(formset):
+            def save_existing(self, form, obj, commit=True):
+                obj.manual = True
+                return super().save_existing(form, obj, commit=commit)
+
+        return ManualFormSet
+
