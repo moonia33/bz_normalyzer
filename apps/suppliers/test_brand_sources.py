@@ -680,3 +680,16 @@ class ShimanoPlParseTests(SimpleTestCase):
         with self.assertRaises(StopIteration) as stop:
             next(gen)
         self.assertTrue(stop.exception.value)
+
+    def test_crawl_unescapes_sitemap_urls(self):
+        from apps.suppliers.manufacturers import shimano_pl
+
+        sitemap = _response(
+            content=b"<loc>https://fish.shimano.com/pl-PL/product/a/p-spod-&amp;-marker.html</loc>"
+        )
+        sitemap.text = sitemap.content.decode()
+        s = mock.Mock()
+        s.get.side_effect = [sitemap, _response(content=SHIMANO_PL_PAGE.encode())]
+        _lang, url, _parsed = next(shimano_pl.crawl(s=s, sleep=lambda _: None))
+        self.assertEqual(url, "https://fish.shimano.com/pl-PL/product/a/p-spod-&-marker.html")
+        self.assertEqual(s.get.call_args_list[1].args[0], url)

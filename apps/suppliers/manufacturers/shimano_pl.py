@@ -7,6 +7,7 @@ Akamai atmeta naršyklės User-Agent be naršyklės fingerprint'o, todėl naudoj
 
 from __future__ import annotations
 
+import html
 import re
 
 from lxml import html as lxml_html
@@ -90,7 +91,8 @@ def crawl(languages=(), delay: float = http.MIN_DELAY, limit: int = 0, s=None, s
     if response is None or response.status_code != 200:
         return False
     complete = True
-    for n, url in enumerate(dict.fromkeys(_LOC.findall(response.text))):
+    urls = (html.unescape(url) for url in _LOC.findall(response.text))
+    for n, url in enumerate(dict.fromkeys(urls)):
         if limit and n >= limit:
             return False
         page = http.get(s, url, delay, **kwargs)
