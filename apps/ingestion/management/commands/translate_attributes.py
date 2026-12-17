@@ -8,6 +8,8 @@ feature `name_translations` / `value_translations` ir option vertimuose.
 """
 
 import json
+import re
+from collections import Counter
 
 import requests
 from django.core.management.base import BaseCommand, CommandError
@@ -44,6 +46,8 @@ Taisyklės:
   („Yellow 0.215mm“ → geltona + „0.215mm“; „Size 16 0,17 mm“ → dydis + „16 0,17 mm“).
 - Savybių pavadinimus versk trumpai, kaip e-parduotuvės filtre; vienetą palik skliaustuose
   („Weight gram“ → svoris (g)).
+- Visus skaičius ir kodus (005, 3.5gou, 0.215mm) palik tekste.
+- Pirmos raidės dydį išlaikyk kaip šaltinyje („Black“ → „Juoda“).
 - Jei nėra ką versti – grąžink tekstą nepakeistą.
 
 Grąžink tik JSON: {{"items": {{"<id>": "<vertimas>"}}}} su visais id."""
@@ -80,6 +84,23 @@ def collect_entries(supplier_codes=()) -> dict[tuple[str, str, str], str]:
     return entries
 
 
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _numbers(text: str) -> Counter:
+    """Visi skaičiai kaip žetonai (16 ≠ 160), 0,215 = 0.215; vienetai (pcs → vnt.) gali būti verčiami."""
+    return Counter(number.replace(",", ".") for number in _NUMBER.findall(text))
+
+
+def _accept(source: str, text: str) -> str:
+    """Vertimas, praradęs ar pakeitęs šaltinio skaičių, atmetamas; pirmos raidės dydis kaip šaltinyje."""
+    if _numbers(source) - _numbers(text):
+        return ""
+    if source[:1].isupper() and text[:1].islower():
+        return text[:1].upper() + text[1:]
+    return text
+
+
 def _translate(chunk, lang: str, model: str) -> dict[tuple, str]:
     payload = {
         str(i): {"savybė": context, "tekstas": key[2]} for i, (key, context) in enumerate(chunk)
@@ -101,7 +122,7 @@ def _translate(chunk, lang: str, model: str) -> dict[tuple, str]:
             content = response.json()["choices"][0]["message"]["content"]
             items = json.loads(content).get("items") or {}
             return {
-                key: str(items.get(str(i)) or "").strip()[:255]
+                key: _accept(key[2], str(items.get(str(i)) or "").strip()[:255])
                 for i, (key, _context) in enumerate(chunk)
             }
         except (requests.RequestException, ValueError, KeyError) as exc:
