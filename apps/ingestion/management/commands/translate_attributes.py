@@ -84,17 +84,17 @@ def collect_entries(supplier_codes=()) -> dict[tuple[str, str, str], str]:
     return entries
 
 
-_CODE = re.compile(r"\w*\d[\w.,]*")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
-def _codes(text: str) -> Counter:
-    """Skaičiai ir kodai su skaičiais (005, 3.0Gou, 0,215mm), 0,215 = 0.215."""
-    return Counter(token.replace(",", ".").rstrip(".").lower() for token in _CODE.findall(text))
+def _numbers(text: str) -> Counter:
+    """Visi skaičiai kaip žetonai (16 ≠ 160), 0,215 = 0.215; vienetai (pcs → vnt.) gali būti verčiami."""
+    return Counter(number.replace(",", ".") for number in _NUMBER.findall(text))
 
 
 def _accept(source: str, text: str) -> str:
-    """Vertimas, praradęs ar pakeitęs šaltinio skaičių ar kodą, atmetamas; pirmos raidės dydis kaip šaltinyje."""
-    if _codes(source) - _codes(text):
+    """Vertimas, praradęs ar pakeitęs šaltinio skaičių, atmetamas; pirmos raidės dydis kaip šaltinyje."""
+    if _numbers(source) - _numbers(text):
         return ""
     if source[:1].isupper() and text[:1].islower():
         return text[:1].upper() + text[1:]
