@@ -288,13 +288,14 @@ _INTENSIFIER = re.compile(
 
 
 _LT_LETTERS = {
-    "pl": re.compile(r"[čėįšųūžČĖĮŠŲŪŽ]"),
+    "pl": re.compile(r"[ėįųūĖĮŲŪ]"),
     "lv": re.compile(r"[ąęėįųĄĘĖĮŲ]"),
     "et": re.compile(r"[ąčęėįųūĄČĘĖĮŲŪ]"),
 }
 _LT_WORDS = {
     "pl": re.compile(
         r"\b(?:ir|su|yra|iš)\b"
+        r"|\b\w*[čšžČŠŽ]\w*(?:as|is|ys|us|ai|os|ių|ui|ės|ė|ą)\b"
         r"|\b(?:[Mm]ešker|[Gg]uminuk|[Kk]abliuk|[Mm]asal[aoiu]|[Žž]vej|[Žž]ūkl|[Pp]avadėl|[Pp]lūd|[Bb]lizg|[Uu]žtikrin|[Aa]tsargin)\w*"
         r"|\b(?:[Rr]it(?:ė|ės|ei|ėms|ėmis)|[Vv]alas|[Pp]intas|[Ss]kirt(?:as|a|i|os))\b"
     ),
