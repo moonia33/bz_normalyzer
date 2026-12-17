@@ -68,7 +68,7 @@ SEO:
 - seo_description: 50–160 characters, factual, no superlatives.
 - seo_keywords: 5–10 comma-separated {lang} keywords, no codes/EAN.
 
-Final check before answering: every field is in {lang}; no Lithuanian, Latvian or other foreign words.
+Final check before answering: every field is in {lang}; no words from any language other than {lang}.
 
 Output: only a JSON object with fields "name", "base_name", "description", "technical_description", "seo_title", "seo_description", "seo_keywords"."""
 
