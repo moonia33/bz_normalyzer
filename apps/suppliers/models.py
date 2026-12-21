@@ -313,6 +313,10 @@ class SupplierPromotion(TimeStampedModel):
     name = models.CharField(max_length=500, blank=True)
     reference = models.CharField(max_length=64, help_text="Tiekėjo akcijos kodas, pvz. CLEAR50.")
     discount_percent = models.PositiveSmallIntegerField()
+    cost_only = models.BooleanField(
+        default=False,
+        help_text="Nuolaida tik pirkimo kainai (pvz. Albatros projekto kainos) – pardavimo kaina nekeičiama.",
+    )
     in_stock = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     first_seen_at = models.DateTimeField(auto_now_add=True)
