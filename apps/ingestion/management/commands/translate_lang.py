@@ -537,6 +537,9 @@ class Command(BaseCommand):
                 if not options.get("products_only"):
                     targets.append((f"o:{offer.id}", offer, fields))
                 product_rows.setdefault(offer.product_id, (offer, fields))
+            if options.get("product_ids") is not None:
+                only = set(options["product_ids"])
+                product_rows = {pid: row for pid, row in product_rows.items() if pid in only}
             targets.extend(self._product_targets(product_rows, lang, options["force"]))
 
         if options["limit"]:

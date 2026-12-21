@@ -1332,6 +1332,22 @@ class TranslateLangPrepareTests(TestCase):
         self.assertTrue(json.loads(user["content"])["is_accessory"])
         self.assertIn("Fiderio viršūnėlė Delphin Yakuza Feeder", system["content"])
 
+    def test_product_ids_limit_products_only_rows(self):
+        from apps.ingestion.management.commands.translate_lang import Command
+
+        product, _ = self._variant_product()
+        lang = Language.objects.get(code="lt")
+        for ids, expected in (([], []), ([product.id], [f"pt:{product.id}"])):
+            with tempfile.NamedTemporaryFile(suffix=".jsonl") as tmp:
+                Command(stdout=StringIO())._prepare(lang, {
+                    "seo_only": False, "model": None, "force": False, "limit": None,
+                    "out": tmp.name, "supplier": "fox", "products_only": True,
+                    "product_ids": ids,
+                })
+                with open(tmp.name, encoding="utf-8") as handle:
+                    rows = [json.loads(line)["custom_id"] for line in handle]
+            self.assertEqual(rows, expected)
+
     def _variant_product(self):
         product = Product.objects.create(sku="x8", name="Climax X8 multicolor")
         supplier = Supplier.objects.get(code="fox")

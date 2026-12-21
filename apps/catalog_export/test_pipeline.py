@@ -74,6 +74,11 @@ class PlanTests(TestCase):
     def setUp(self):
         Language.objects.create(code="en", name="English", is_base=True)
         self.lt = Language.objects.create(code="lt", name="Lietuvių")
+        self.languages = [self.lt]
+        self.real_translation_languages = pipeline.translation_languages
+        languages = patch.object(pipeline, "translation_languages", side_effect=lambda *a: self.languages)
+        languages.start()
+        self.addCleanup(languages.stop)
         self.supplier = _supplier()
         self.schedule = SupplierSchedule.objects.create(supplier=self.supplier)
         self.category = Category.objects.create(name="Masalai", slug="masalai")
@@ -376,9 +381,9 @@ class PlanTests(TestCase):
             patch.object(pipeline.requests, "get", return_value=response),
             patch(f"{tl}.Command._apply") as mock_apply,
         ):
-            self.assertFalse(pipeline._translation_step(self.schedule, run, False))
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
             response.json.return_value = {"status": "completed"}
-            self.assertTrue(pipeline._translation_step(self.schedule, run, False))
+            self.assertTrue(pipeline._translation_step(self.schedule, run, False, self.languages))
         mock_apply.assert_called_once()
         self.assertEqual(mock_apply.call_args[0][1]["batch_id"], "batch_1")
         self.schedule.refresh_from_db()
@@ -407,7 +412,7 @@ class PlanTests(TestCase):
             patch(f"{tl}.Command._apply"),
             patch(f"{tl}.Command._submit", side_effect=fake_submit),
         ):
-            self.assertFalse(pipeline._translation_step(self.schedule, run, False))
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
         self.schedule.refresh_from_db()
         self.assertEqual(self.schedule.translation_batch_id, "batch_2")
         self.assertEqual(self.schedule.catalog_phase, "translating")
@@ -425,9 +430,136 @@ class PlanTests(TestCase):
             patch.object(pipeline.requests, "get", return_value=response),
             patch(f"{tl}.Command._submit") as mock_submit,
         ):
-            self.assertTrue(pipeline._translation_step(self.schedule, run, False))
+            self.assertTrue(pipeline._translation_step(self.schedule, run, False, self.languages))
         mock_submit.assert_not_called()
         self.assertIn("error", run.details["translation"])
+
+    def test_translation_languages_from_shop(self):
+        Language.objects.create(code="pl", name="Polski", position=110)
+        Language.objects.create(code="de", name="Deutsch", position=40)
+        Language.objects.create(code="lv", name="Latviešu", is_active=False)
+        client = MagicMock()
+        client.get.return_value = [
+            {"code": "en", "shops": ["x"]},
+            {"code": "PL", "shops": ["ifisher_pl"]},
+            {"code": "lt", "shops": ["bz"]},
+            {"code": "lv", "shops": ["lv"]},
+            {"code": "fi", "shops": ["fi"]},
+        ]
+        codes = [lang.code for lang in self.real_translation_languages(client)]
+        self.assertEqual(codes, ["lt", "pl"])
+        client.get.assert_called_once_with(pipeline.SHOP_LANGUAGES_PATH)
+
+    def test_catalog_delta_new_item_needs_all_languages(self):
+        pl = Language.objects.create(code="pl", name="Polski")
+        self.languages = [self.lt, pl]
+        self._offer("A1", product=self._product("P1"))
+        self._offer("B1", product=self._product("P2"))
+        ProductText.objects.create(product=Product.objects.get(sku="P2"), language=pl, name="Towar")
+        self._offer("C1", product=self._product("P3"))
+        state = {"SP.C1": {"code": "SP.C1", "price_net": "9.00", "cost_net": "4.00"}}
+        with self._state(state):
+            payload, _, stats = pipeline.plan_catalog_delta(self.supplier, self.languages)
+        self.assertEqual(sorted(i["code"] for i in payload["items"]), ["P2", "P3"])
+        self.assertEqual(stats["untranslated_sample"], ["P1"])
+
+    def _translate_mocks(self, status, submitted):
+        response = MagicMock()
+        response.json.return_value = {"status": status}
+        tl = "apps.ingestion.management.commands.translate_lang"
+
+        def fake_submit(lang, _options):
+            from apps.corecfg.models import ConfigEntry
+
+            submitted.append(lang.code)
+            ConfigEntry.objects.update_or_create(
+                key=f"translation_batch_id_{lang.code}",
+                defaults={"value": f"batch_{lang.code}_{len(submitted)}"},
+            )
+
+        def fake_prepare(_lang, options):
+            with open(options["out"], "w") as fh:
+                fh.write("{}\n")
+
+        return (
+            patch(f"{tl}._openai_headers", return_value={}),
+            patch.object(pipeline.requests, "get", return_value=response),
+            patch(f"{tl}.Command._apply"),
+            patch(f"{tl}.Command._prepare", side_effect=fake_prepare),
+            patch(f"{tl}.Command._submit", side_effect=fake_submit),
+        )
+
+    def test_translation_runs_languages_in_turn(self):
+        from apps.ingestion.models import OfferText
+
+        pl = Language.objects.create(code="pl", name="Polski")
+        self.languages = [self.lt, pl]
+        offer = self._offer("A1")
+        OfferText.objects.create(offer=offer, language=self.lt, name="Prekė")
+        run = PipelineRun.objects.create(supplier=self.supplier, stage="catalog")
+        submitted = []
+        mocks = self._translate_mocks("completed", submitted)
+        with mocks[0], mocks[1], mocks[2], mocks[3], mocks[4]:
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
+        self.schedule.refresh_from_db()
+        self.assertEqual(submitted, ["pl"])
+        self.assertEqual(self.schedule.translation_batch_id, "batch_pl_1")
+        self.assertEqual(self.schedule.translation_state, {"lang": "pl", "pending": 1})
+        self.assertEqual(run.details["translation"]["pending_by_lang"], {"lt": 0, "pl": 1})
+        self.assertEqual(run.details["translation"]["pending"], 1)
+
+    def test_translation_prepares_product_text_after_offers(self):
+        from apps.ingestion.models import OfferText
+
+        product = self._product("P1", lt=False)
+        for sku in ("A1", "A2"):
+            OfferText.objects.create(offer=self._offer(sku, product=product), language=self.lt, name=sku)
+        run = PipelineRun.objects.create(supplier=self.supplier, stage="catalog")
+        submitted = []
+        mocks = self._translate_mocks("completed", submitted)
+        with mocks[0], mocks[1], mocks[2], mocks[3] as mock_prepare, mocks[4]:
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
+        self.assertTrue(mock_prepare.call_args[0][1]["products_only"])
+        self.assertEqual(mock_prepare.call_args[0][1]["product_ids"], [product.id])
+        self.assertEqual(submitted, ["lt"])
+        self.assertEqual(run.details["translation"]["pending_by_lang"], {"lt": 1})
+
+    def test_supplier_product_text_not_pending(self):
+        from apps.ingestion.models import OfferText
+
+        product = self._product("P1", lt=False)
+        offers = [self._offer(sku, product=product) for sku in ("A1", "A2")]
+        for offer in offers:
+            OfferText.objects.create(offer=offer, language=self.lt, name=offer.sku)
+        ProductText.objects.create(
+            product=product, language=self.lt, name="Tiekėjo", source_offer=offers[0]
+        )
+        self.assertEqual(pipeline._pending_products(self.lt, self.supplier), [])
+
+    def test_translation_language_without_progress_not_resubmitted(self):
+        pl = Language.objects.create(code="pl", name="Polski")
+        self.languages = [self.lt, pl]
+        self._offer("A1")
+        self.schedule.translation_batch_id = "batch_pl_0"
+        self.schedule.translation_state = {"lang": "pl", "pending": 1}
+        self.schedule.catalog_phase = SupplierSchedule.Phase.TRANSLATING
+        self.schedule.save()
+        run = PipelineRun.objects.create(supplier=self.supplier, stage="catalog")
+        submitted = []
+        mocks = self._translate_mocks("completed", submitted)
+        with mocks[0], mocks[1], mocks[2] as mock_apply, mocks[3], mocks[4]:
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
+            self.assertEqual(mock_apply.call_args[0][0].code, "pl")
+            self.assertEqual(submitted, ["lt"])
+            self.schedule.refresh_from_db()
+            self.assertEqual(
+                self.schedule.translation_state, {"skip": ["pl"], "lang": "lt", "pending": 1}
+            )
+            self.assertTrue(pipeline._translation_step(self.schedule, run, False, self.languages))
+        self.assertEqual(submitted, ["lt"])
+        self.schedule.refresh_from_db()
+        self.assertEqual(self.schedule.translation_state, {})
+        self.assertEqual(self.schedule.catalog_phase, "")
 
     def _job(self, external_ids, errors=0):
         from apps.ingestion.models import ImportJob, RawItem

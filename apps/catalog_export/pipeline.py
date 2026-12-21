@@ -24,7 +24,7 @@ from decimal import Decimal
 
 import requests
 from django.db import connection
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.catalog.models import Product, ProductText
@@ -55,7 +55,9 @@ from apps.suppliers.models import (
 logger = logging.getLogger(__name__)
 
 LOCK_KEY = 82310001
-TRANSLATION_LANG = "lt"
+# Iki translation_state atsiradimo pateikti batch'ai buvo tik LT.
+LEGACY_TRANSLATION_LANG = "lt"
+SHOP_LANGUAGES_PATH = "/api/v1/ops/imports/languages"
 STATE_PATH = "/api/v1/ops/imports/variant-state"
 RUNS_PATH = "/api/v1/ops/imports/runs"
 STATE_CHUNK = 5000
@@ -549,80 +551,181 @@ def _keep_shop_prices(item: dict, state: dict[str, dict], locked: set[str]) -> N
             variant["cost_net"] = str(_dec(row["cost_net"]))
 
 
-def _translation_step(schedule: SupplierSchedule, run: PipelineRun, dry_run: bool) -> bool:
-    """True – galima eksportuoti; False – laukiama OpenAI batch'o."""
+def translation_languages(client: ShopClient | None = None) -> list[Language]:
+    """Aktyvių BE parduotuvių kalbos, į kurias verčiama automatiškai (be bazinės)."""
     from apps.ingestion.management.commands import translate_lang as tl
 
-    lang = Language.objects.filter(code=TRANSLATION_LANG, is_active=True).first()
-    if lang is None or lang.is_base:
-        return True
+    rows = (client or ShopClient()).get(SHOP_LANGUAGES_PATH)
+    codes = {str(row.get("code") or "").lower() for row in rows} - {""}
+    languages = list(
+        Language.objects.filter(code__in=codes, is_active=True, is_base=False)
+        .exclude(code="en")
+        .order_by("position", "code")
+    )
+    known = {lang.code for lang in languages} | set(
+        Language.objects.filter(code__in=codes, is_base=True).values_list("code", flat=True)
+    )
+    unsupported = sorted(codes - known - {"en"})
+    if unsupported:
+        logger.warning("Parduotuvės kalbos be normalyzer Language: %s", ", ".join(unsupported))
+    return [lang for lang in languages if lang.code in tl.LANG_NAMES]
+
+
+def _pending_products(lang: Language, supplier: Supplier) -> list[int]:
+    """Kelių variantų prekės visai be teksto (ProductText) – jų 'pt:' eilutės ruošiamos
+    tik kartu su pasiūlymais, todėl pasiūlymams jau išverstiems lieka neišverstos.
+    Tiekėjo tekstas (source_offer) laikomas esamu – AI jo neperrašo."""
+    ids = Offer.objects.filter(
+        supplier=supplier, is_published=True, product__isnull=False
+    ).values("product_id")
+    multi = (
+        Offer.objects.filter(product_id__in=ids, is_published=True)
+        .values("product_id")
+        .annotate(n=Count("id"))
+        .filter(n__gte=2)
+        .values("product_id")
+    )
+    done = ProductText.objects.filter(language=lang).exclude(name="").values("product_id")
+    return list(
+        Product.objects.filter(id__in=multi).exclude(id__in=done).values_list("id", flat=True)
+    )
+
+
+def _pending_translations(command, lang: Language, supplier: Supplier) -> tuple[int, list[int]]:
+    """(pasiūlymai be OfferText, kelių variantų prekės be ProductText)."""
+    offers = command._offers_to_translate(lang, False, supplier).count()
+    return offers, _pending_products(lang, supplier)
+
+
+def _finish_translation(schedule: SupplierSchedule) -> None:
+    schedule.translation_batch_id = ""
+    schedule.translation_state = {}
+    schedule.catalog_phase = SupplierSchedule.Phase.IDLE
+    schedule.save(
+        update_fields=["translation_batch_id", "translation_state", "catalog_phase", "updated_at"]
+    )
+
+
+def _translation_step(
+    schedule: SupplierSchedule,
+    run: PipelineRun,
+    dry_run: bool,
+    languages: list[Language],
+) -> bool:
+    """True – galima eksportuoti; False – laukiama OpenAI batch'o.
+
+    Kalbos verčiamos paeiliui po vieną batch'ą. Kalba, kurios batch'as nesumažino
+    laukiančių kiekio (pvz. vertimai atmesti), šiame cikle nebekartojama.
+    """
+    from apps.ingestion.management.commands import translate_lang as tl
+
     command = tl.Command()
+    state = dict(schedule.translation_state or {})
+    info = run.details.setdefault("translation", {})
+    info["languages"] = [lang.code for lang in languages]
     batch_id = schedule.translation_batch_id
     if batch_id:
+        code = state.get("lang") or LEGACY_TRANSLATION_LANG
         response = requests.get(
-            f"{tl.BATCH_ENDPOINT}/{batch_id}",
-            headers=tl._openai_headers(),
-            timeout=30,
+            f"{tl.BATCH_ENDPOINT}/{batch_id}", headers=tl._openai_headers(), timeout=30
         )
         response.raise_for_status()
         status = response.json().get("status")
-        run.details["translation"] = {"batch_id": batch_id, "status": status}
+        info.update(batch_id=batch_id, status=status, language=code)
         if status in ACTIVE_BATCH_STATUSES:
             return False
         if dry_run:
             return True
-        schedule.translation_batch_id = ""
-        schedule.catalog_phase = SupplierSchedule.Phase.IDLE
-        schedule.save(update_fields=["translation_batch_id", "catalog_phase", "updated_at"])
         if status != "completed":
             # Nesikartojam kas tick'ą: neišverstos prekės lieka nesiųstos iki kito katalogo paleidimo.
-            run.details["translation"]["error"] = f"batch {status}; neišverstos prekės lieka nesiųstos"
+            info["error"] = f"batch {status}; neišverstos prekės lieka nesiųstos"
+            _finish_translation(schedule)
             return True
-        command._apply(lang, {"batch_id": batch_id})
+        lang = Language.objects.filter(code=code).first()
+        skip = list(state.get("skip") or [])
+        if lang is not None:
+            command._apply(lang, {"batch_id": batch_id})
+            offers, products = _pending_translations(command, lang, schedule.supplier)
+            remaining = offers + len(products)
+            if remaining >= state.get("pending", remaining + 1):
+                skip.append(code)
+        state = {"skip": skip} if skip else {}
+        schedule.translation_batch_id = ""
 
-    pending = command._offers_to_translate(lang, False, schedule.supplier).count()
-    run.details.setdefault("translation", {})["pending"] = pending
-    if not pending or dry_run:
-        return True
-    fd, path = tempfile.mkstemp(prefix=f"tr_{schedule.supplier.code}_", suffix=".jsonl")
-    os.close(fd)
-    try:
-        command._prepare(
-            lang,
-            {
-                "seo_only": False,
-                "model": None,
-                "force": False,
-                "limit": TRANSLATION_BATCH_ROWS,
-                "out": path,
-                "supplier": schedule.supplier.code,
-            },
+    pending_by_lang = info.setdefault("pending_by_lang", {})
+    skip = set(state.get("skip") or [])
+    if skip:
+        info["no_progress"] = sorted(skip)
+    for lang in languages:
+        offers, products = _pending_translations(command, lang, schedule.supplier)
+        pending = offers + len(products)
+        pending_by_lang[lang.code] = pending
+        info["pending"] = sum(pending_by_lang.values())
+        if not pending or dry_run or lang.code in skip:
+            continue
+        fd, path = tempfile.mkstemp(prefix=f"tr_{schedule.supplier.code}_", suffix=".jsonl")
+        os.close(fd)
+        try:
+            command._prepare(
+                lang,
+                {
+                    "seo_only": False,
+                    "model": None,
+                    "force": False,
+                    "limit": TRANSLATION_BATCH_ROWS,
+                    "out": path,
+                    "supplier": schedule.supplier.code,
+                    "products_only": not offers,
+                    "product_ids": None if offers else products,
+                },
+            )
+            if os.path.getsize(path) == 0:
+                continue
+            command._submit(lang, {"out": path, "model": None})
+        finally:
+            os.unlink(path)
+        batch_id = get_config(tl._config_key(tl.CONFIG_BATCH_PREFIX, lang.code), "")
+        schedule.translation_batch_id = batch_id
+        schedule.translation_state = {**state, "lang": lang.code, "pending": pending}
+        schedule.catalog_phase = SupplierSchedule.Phase.TRANSLATING
+        schedule.save(
+            update_fields=[
+                "translation_batch_id",
+                "translation_state",
+                "catalog_phase",
+                "updated_at",
+            ]
         )
-        if os.path.getsize(path) == 0:
-            return True
-        command._submit(lang, {"out": path, "model": None})
-    finally:
-        os.unlink(path)
-    batch_id = get_config(tl._config_key(tl.CONFIG_BATCH_PREFIX, lang.code), "")
-    schedule.translation_batch_id = batch_id
-    schedule.catalog_phase = SupplierSchedule.Phase.TRANSLATING
-    schedule.save(update_fields=["translation_batch_id", "catalog_phase", "updated_at"])
-    run.details["translation"]["batch_id"] = batch_id
-    return False
+        info.update(batch_id=batch_id, language=lang.code)
+        return False
+    if not dry_run:
+        _finish_translation(schedule)
+    return True
 
 
-def plan_catalog_delta(supplier: Supplier) -> tuple[dict, dict[str, str], dict]:
-    """(payload su siunčiamomis prekėmis, {code: hash}, statistika)."""
+def plan_catalog_delta(
+    supplier: Supplier, languages: list[Language] | None = None
+) -> tuple[dict, dict[str, str], dict]:
+    """(payload su siunčiamomis prekėmis, {code: hash}, statistika).
+
+    Nauja prekė siunčiama tik turinti visų parduotuvių kalbų tekstus; jau esančiai
+    shop'e užtenka bent vienos (trūkstamos kalbos tekstas atkeliaus su kitu hash'u).
+    """
+    if languages is None:
+        languages = translation_languages()
+    required = {lang.code for lang in languages}
     payload = build_catalog_payload(supplier_code=supplier.code)
     items = payload["items"]
     products = {p.sku: p for p in Product.objects.filter(sku__in=[i["code"] for i in items])}
-    with_lt = set(
+    texts: dict[int, set[str]] = {}
+    for product_id, code in (
         ProductText.objects.filter(
-            product__in=list(products.values()), language__code=TRANSLATION_LANG
+            product__in=list(products.values()), language__code__in=required
         )
         .exclude(name="")
-        .values_list("product_id", flat=True)
-    )
+        .values_list("product_id", "language__code")
+    ):
+        texts.setdefault(product_id, set()).add(code)
     state = fetch_variant_state(v["code"] for i in items for v in i.get("variants") or [])
     locked = {
         _offer_variant_code(o)
@@ -637,10 +740,11 @@ def plan_catalog_delta(supplier: Supplier) -> tuple[dict, dict[str, str], dict]:
         if product is not None and product.exported_hash == digest:
             counts["unchanged"] += 1
             continue
-        if product is None or product.id not in with_lt:
+        in_shop = any(v["code"] in state for v in item.get("variants") or [])
+        have = texts.get(product.id, set()) if product is not None else set()
+        if product is None or (required and not (have if in_shop else have >= required)):
             untranslated.append(item["code"])
             continue
-        in_shop = any(v["code"] in state for v in item.get("variants") or [])
         if not in_shop and not item.get("category") and not item.get("is_part"):
             unmapped.append(item["code"])
             continue
@@ -662,6 +766,8 @@ def plan_catalog_delta(supplier: Supplier) -> tuple[dict, dict[str, str], dict]:
 
 def _stage_catalog(schedule: SupplierSchedule, run: PipelineRun, dry_run: bool):
     supplier = schedule.supplier
+    # Prieš importą: nepasiekus BE katalogas nepažymimas paleistu ir kartojamas kitą tick'ą.
+    languages = translation_languages()
     resuming = schedule.catalog_phase == SupplierSchedule.Phase.TRANSLATING
     if not resuming:
         feeds = _feeds(supplier, [FeedRole.CATALOG, FeedRole.DISCONTINUED])
@@ -673,9 +779,9 @@ def _stage_catalog(schedule: SupplierSchedule, run: PipelineRun, dry_run: bool):
             jobs = _import_feeds(feeds, run)
         if base_ids and jobs:
             mark_absent_offers(supplier, [jobs[i] for i in base_ids], run, dry_run)
-    if not _translation_step(schedule, run, dry_run):
+    if not _translation_step(schedule, run, dry_run, languages):
         return PipelineRun.Status.WAITING
-    payload, hashes, stats = plan_catalog_delta(supplier)
+    payload, hashes, stats = plan_catalog_delta(supplier, languages)
     run.details["catalog"] = stats
     if dry_run or not payload["items"]:
         return None

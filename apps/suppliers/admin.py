@@ -32,6 +32,7 @@ class SupplierScheduleInline(admin.StackedInline):
         "stock_interval_minutes",
         ("last_catalog_at", "last_prices_at", "last_stock_at"),
         ("catalog_phase", "translation_batch_id"),
+        "translation_state",
     ]
     readonly_fields = [
         "last_catalog_at",
@@ -39,6 +40,7 @@ class SupplierScheduleInline(admin.StackedInline):
         "last_stock_at",
         "catalog_phase",
         "translation_batch_id",
+        "translation_state",
     ]
 
 
