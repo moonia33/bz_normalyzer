@@ -24,7 +24,7 @@ from decimal import Decimal
 
 import requests
 from django.db import connection
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.catalog.models import Product, ProductText
@@ -571,6 +571,33 @@ def translation_languages(client: ShopClient | None = None) -> list[Language]:
     return [lang for lang in languages if lang.code in tl.LANG_NAMES]
 
 
+def _pending_products(lang: Language, supplier: Supplier) -> int:
+    """Kelių variantų prekės be bendro teksto (ProductText) – jų 'pt:' eilutės ruošiamos
+    tik kartu su pasiūlymais, todėl pasiūlymams jau išverstiems lieka neišverstos."""
+    ids = Offer.objects.filter(
+        supplier=supplier, is_published=True, product__isnull=False
+    ).values("product_id")
+    multi = (
+        Offer.objects.filter(product_id__in=ids, is_published=True)
+        .values("product_id")
+        .annotate(n=Count("id"))
+        .filter(n__gte=2)
+        .values("product_id")
+    )
+    done = (
+        ProductText.objects.filter(language=lang, source_offer__isnull=True)
+        .exclude(name="")
+        .values("product_id")
+    )
+    return Product.objects.filter(id__in=multi).exclude(id__in=done).count()
+
+
+def _pending_translations(command, lang: Language, supplier: Supplier) -> tuple[int, int]:
+    """(pasiūlymai be OfferText, kelių variantų prekės be ProductText)."""
+    offers = command._offers_to_translate(lang, False, supplier).count()
+    return offers, _pending_products(lang, supplier)
+
+
 def _finish_translation(schedule: SupplierSchedule) -> None:
     schedule.translation_batch_id = ""
     schedule.translation_state = {}
@@ -619,19 +646,21 @@ def _translation_step(
         skip = list(state.get("skip") or [])
         if lang is not None:
             command._apply(lang, {"batch_id": batch_id})
-            remaining = command._offers_to_translate(lang, False, schedule.supplier).count()
+            remaining = sum(_pending_translations(command, lang, schedule.supplier))
             if remaining >= state.get("pending", remaining + 1):
                 skip.append(code)
         state = {"skip": skip} if skip else {}
         schedule.translation_batch_id = ""
 
-    pending_by_lang = info.setdefault("pending", {})
+    pending_by_lang = info.setdefault("pending_by_lang", {})
     skip = set(state.get("skip") or [])
     if skip:
         info["no_progress"] = sorted(skip)
     for lang in languages:
-        pending = command._offers_to_translate(lang, False, schedule.supplier).count()
+        offers, products = _pending_translations(command, lang, schedule.supplier)
+        pending = offers + products
         pending_by_lang[lang.code] = pending
+        info["pending"] = sum(pending_by_lang.values())
         if not pending or dry_run or lang.code in skip:
             continue
         fd, path = tempfile.mkstemp(prefix=f"tr_{schedule.supplier.code}_", suffix=".jsonl")
@@ -646,6 +675,7 @@ def _translation_step(
                     "limit": TRANSLATION_BATCH_ROWS,
                     "out": path,
                     "supplier": schedule.supplier.code,
+                    "products_only": not offers,
                 },
             )
             if os.path.getsize(path) == 0:

@@ -505,7 +505,23 @@ class PlanTests(TestCase):
         self.assertEqual(submitted, ["pl"])
         self.assertEqual(self.schedule.translation_batch_id, "batch_pl_1")
         self.assertEqual(self.schedule.translation_state, {"lang": "pl", "pending": 1})
-        self.assertEqual(run.details["translation"]["pending"], {"lt": 0, "pl": 1})
+        self.assertEqual(run.details["translation"]["pending_by_lang"], {"lt": 0, "pl": 1})
+        self.assertEqual(run.details["translation"]["pending"], 1)
+
+    def test_translation_prepares_product_text_after_offers(self):
+        from apps.ingestion.models import OfferText
+
+        product = self._product("P1", lt=False)
+        for sku in ("A1", "A2"):
+            OfferText.objects.create(offer=self._offer(sku, product=product), language=self.lt, name=sku)
+        run = PipelineRun.objects.create(supplier=self.supplier, stage="catalog")
+        submitted = []
+        mocks = self._translate_mocks("completed", submitted)
+        with mocks[0], mocks[1], mocks[2], mocks[3] as mock_prepare, mocks[4]:
+            self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
+        self.assertTrue(mock_prepare.call_args[0][1]["products_only"])
+        self.assertEqual(submitted, ["lt"])
+        self.assertEqual(run.details["translation"]["pending_by_lang"], {"lt": 1})
 
     def test_translation_language_without_progress_not_resubmitted(self):
         pl = Language.objects.create(code="pl", name="Polski")
