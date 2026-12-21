@@ -184,6 +184,11 @@ class SupplierSchedule(TimeStampedModel):
         max_length=16, choices=Phase.choices, default=Phase.IDLE, blank=True
     )
     translation_batch_id = models.CharField(max_length=100, blank=True)
+    translation_state = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Katalogo vertimo ciklas: batch'o kalba, laukiančių kiekis, kalbos be progreso.",
+    )
     upload_pending_at = models.DateTimeField(
         null=True,
         blank=True,
