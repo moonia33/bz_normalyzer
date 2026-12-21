@@ -520,8 +520,21 @@ class PlanTests(TestCase):
         with mocks[0], mocks[1], mocks[2], mocks[3] as mock_prepare, mocks[4]:
             self.assertFalse(pipeline._translation_step(self.schedule, run, False, self.languages))
         self.assertTrue(mock_prepare.call_args[0][1]["products_only"])
+        self.assertEqual(mock_prepare.call_args[0][1]["product_ids"], [product.id])
         self.assertEqual(submitted, ["lt"])
         self.assertEqual(run.details["translation"]["pending_by_lang"], {"lt": 1})
+
+    def test_supplier_product_text_not_pending(self):
+        from apps.ingestion.models import OfferText
+
+        product = self._product("P1", lt=False)
+        offers = [self._offer(sku, product=product) for sku in ("A1", "A2")]
+        for offer in offers:
+            OfferText.objects.create(offer=offer, language=self.lt, name=offer.sku)
+        ProductText.objects.create(
+            product=product, language=self.lt, name="Tiekėjo", source_offer=offers[0]
+        )
+        self.assertEqual(pipeline._pending_products(self.lt, self.supplier), [])
 
     def test_translation_language_without_progress_not_resubmitted(self):
         pl = Language.objects.create(code="pl", name="Polski")
